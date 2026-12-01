@@ -1,0 +1,10 @@
+-- AlterEnum
+ALTER TYPE "Permission" ADD VALUE 'COST_VIEW';
+
+-- AlterTable
+ALTER TABLE "Car" ADD COLUMN     "promo1Price" DECIMAL(12,2) NOT NULL DEFAULT 0,
+ADD COLUMN     "promo2Price" DECIMAL(12,2) NOT NULL DEFAULT 0,
+ADD COLUMN     "promo3Price" DECIMAL(12,2) NOT NULL DEFAULT 0;
+
+-- AlterTable
+ALTER TABLE "Sale" ADD COLUMN     "dealerPrice" DECIMAL(12,2) NOT NULL DEFAULT 0;

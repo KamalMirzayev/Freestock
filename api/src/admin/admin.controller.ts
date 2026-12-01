@@ -21,7 +21,7 @@ const DealerCreate = z.object({
   accountManagerId: z.string().uuid(),
 });
 const DealerUpdate = DealerCreate.omit({ voen: true }).partial();
-const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND'] as const;
+const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND', 'COST_VIEW'] as const;
 const AdminCreate = z.object({
   name: z.string().trim().min(2).max(120), email: z.string().trim().email(),
   role: z.enum(['ACCOUNT_MANAGER', 'SUPER_ADMIN']), permissions: z.array(z.enum(PERMS)).max(PERMS.length).default([]),
@@ -34,8 +34,8 @@ export class AdminController {
   constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService) {}
 
   @Get('reservations')
-  reservations(@Query('status') status = 'ACTIVE') {
-    return this.svc.reservations(parse(z.enum(['ACTIVE', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED']), status));
+  reservations(@CurrentSession() s: LoadedSession, @Query('status') status = 'ACTIVE') {
+    return this.svc.reservations(s.admin!, parse(z.enum(['ACTIVE', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED']), status));
   }
 
   @Post('reservations/:id/approve')
@@ -111,8 +111,8 @@ export class AdminController {
   }
 
   @Get('stock')
-  stock(@Query('status') status?: string, @Query('tier') tier?: string, @Query('q') q?: string) {
-    return this.svc.stock({
+  stock(@CurrentSession() s: LoadedSession, @Query('status') status?: string, @Query('tier') tier?: string, @Query('q') q?: string) {
+    return this.svc.stock(s.admin!, {
       status: status ? parse(z.enum(['AVAILABLE', 'RESERVED', 'SOLD', 'REMOVED']), status) : undefined,
       tier: tier ? parse(z.coerce.number().refine((n) => [90, 80, 70, 60].includes(n)), tier) : undefined,
       q: q ? parse(z.string().trim().max(50), q) : undefined,
@@ -149,11 +149,11 @@ export class AdminController {
     return this.network.remove(s.admin!, id, clientIp(req));
   }
 
-  @Patch('stock/:id/price')
+  @Patch('stock/:id/prices')
   @RequirePermission('STOCK_IMPORT')
-  setPrice(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
-    const { price } = parse(z.object({ price: z.coerce.number().positive().max(10_000_000) }), body);
-    return this.svc.setPrice(s.admin!, id, price, clientIp(req));
+  setPrices(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const money = z.coerce.number().positive().max(10_000_000);
+    return this.svc.setPrices(s.admin!, id, parse(z.object({ price: money, promo1Price: money, promo3Price: money.optional() }), body), clientIp(req));
   }
 
   @Get('announcements')

@@ -64,7 +64,11 @@ export class AnnouncementService {
         const age = ageInDays(car.arrivalDate);
         const tier = tierForAge(age);
         const open = !!tier && progress.open[tier.id] && car.status !== 'SOLD' && car.status !== 'REMOVED';
-        return { brand: car.brand, model: car.model, year: car.year, age, tier: tier?.id ?? null, open, sold: car.status === 'SOLD', price: open ? Number(car.price) : null, previousPrice: open && car.previousPrice ? Number(car.previousPrice) : null };
+        return {
+          brand: car.brand, model: car.model, year: car.year, age, tier: tier?.id ?? null, open, sold: car.status === 'SOLD',
+          price: open ? Number(car.price) : null, promo1Price: open ? Number(car.promo1Price) : null, promo2Price: open ? Number(car.promo2Price) : null,
+          previousPromo2Price: open && car.previousPrice ? Number(car.previousPrice) : null,
+        };
       }),
     }));
   }

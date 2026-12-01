@@ -41,7 +41,8 @@ async function main() {
     const m = models[i % models.length];
     const vin = `DEMO${String(100000000000 + i * 7919).slice(-13)}`;
     const arrival = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - ages[i] * 864e5);
-    await db.car.upsert({ where: { vin }, update: {}, create: { vin, brand: m[0], model: m[1], year: m[2], color: m[3], mileageKm: 5 + i * 3, arrivalDate: arrival, price: m[4] } });
+    const prices = { price: m[4], promo1Price: Math.round(m[4] * 0.93), promo2Price: Math.round(Math.round(m[4] * 0.93) * 0.99), promo3Price: Math.round(m[4] * 0.85) };
+    await db.car.upsert({ where: { vin }, update: prices, create: { vin, brand: m[0], model: m[1], year: m[2], color: m[3], mileageKm: 5 + i * 3, arrivalDate: arrival, ...prices } });
   }
   console.log('demo data seeded');
 }

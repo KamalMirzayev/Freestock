@@ -7,6 +7,8 @@ import { hashPassword, newTempPassword } from '../common/crypto';
 import { ageInDays, arrivalCutoff, periodOf } from '../common/time';
 import { FreeStockService } from '../dealer/free-stock.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { hasPermission } from '../auth/guards';
+import { promo2From } from '../stock/stock-import.service';
 import { computeProgress, MIN_FREE_STOCK_AGE, tierForAge } from '../tiers/tiers';
 
 export interface DealerInput { name: string; voen: string; contactName: string; phone: string; accountManagerId: string }
@@ -23,7 +25,16 @@ export class AdminService {
   private actor(a: AdminUser, ip?: string) { return { type: 'ADMIN' as const, id: a.id, label: a.name, ip }; }
 
   // ---------- Reservations & sales ----------
-  async reservations(status: ReservationStatus) {
+  /** Car prices for admins. Promo 3 (cost) only with COST_VIEW. */
+  private prices(admin: AdminUser, c: { price: Prisma.Decimal; promo1Price: Prisma.Decimal; promo2Price: Prisma.Decimal; promo3Price: Prisma.Decimal; previousPrice: Prisma.Decimal | null }) {
+    return {
+      price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price),
+      promo3Price: hasPermission(admin, 'COST_VIEW') ? Number(c.promo3Price) : null,
+      previousPromo2Price: c.previousPrice ? Number(c.previousPrice) : null,
+    };
+  }
+
+  async reservations(admin: AdminUser, status: ReservationStatus) {
     const list = await this.db.reservation.findMany({
       where: { status }, include: { car: true, dealer: { select: { id: true, name: true } }, decidedBy: { select: { name: true } } },
       orderBy: status === 'ACTIVE' ? { expiresAt: 'asc' } : { decidedAt: 'desc' }, take: 200,
@@ -31,7 +42,7 @@ export class AdminService {
     return list.map((r) => ({
       id: r.id, status: r.status, createdAt: r.createdAt, expiresAt: r.expiresAt, decidedAt: r.decidedAt, decidedBy: r.decidedBy?.name, note: r.note,
       dealer: r.dealer, ageAtReserve: r.ageAtReserve, tier: tierForAge(r.ageAtReserve)?.id ?? null,
-      car: { id: r.car.id, vin: r.car.vin, brand: r.car.brand, model: r.car.model, year: r.car.year, color: r.car.color, price: Number(r.car.price) },
+      car: { id: r.car.id, vin: r.car.vin, brand: r.car.brand, model: r.car.model, year: r.car.year, color: r.car.color, ...this.prices(admin, r.car) },
     }));
   }
 
@@ -45,7 +56,7 @@ export class AdminService {
       const c = await tx.car.updateMany({ where: { id: r.carId, status: 'RESERVED' }, data: { status: 'SOLD' } });
       if (c.count !== 1) throw new ConflictException('Maşının statusu dəyişib');
       // Unlock counting uses the car's age when the dealer reserved it (the tier they bought from).
-      await tx.sale.create({ data: { carId: r.carId, dealerId: r.dealerId, reservationId: r.id, ageAtSale: r.ageAtReserve, period: periodOf(new Date()) } });
+      await tx.sale.create({ data: { carId: r.carId, dealerId: r.dealerId, reservationId: r.id, ageAtSale: r.ageAtReserve, dealerPrice: r.car.promo2Price, period: periodOf(new Date()) } });
     });
     const after = await this.freeStock.progressFor(r.dealerId);
     const unlocked = ([80, 70, 60] as const).filter((t) => after.open[t] && !before.open[t]);
@@ -68,7 +79,7 @@ export class AdminService {
 
   async sales(period: string) {
     const list = await this.db.sale.findMany({ where: { period }, include: { car: true, dealer: { select: { name: true } } }, orderBy: { soldAt: 'desc' } });
-    return list.map((s) => ({ id: s.id, soldAt: s.soldAt, dealer: s.dealer.name, ageAtSale: s.ageAtSale, car: { vin: s.car.vin, brand: s.car.brand, model: s.car.model, price: Number(s.car.price) } }));
+    return list.map((s) => ({ id: s.id, soldAt: s.soldAt, dealer: s.dealer.name, ageAtSale: s.ageAtSale, dealerPrice: Number(s.dealerPrice), car: { vin: s.car.vin, brand: s.car.brand, model: s.car.model } }));
   }
 
   // ---------- Dealers ----------
@@ -155,15 +166,23 @@ export class AdminService {
     return { voen: d.voen, name: d.name, tempPassword: t.pw, tempPasswordExpiresAt: t.expires };
   }
 
-  /** Manual price change. A lower price keeps the old one as previousPrice (shown as a discount). */
-  async setPrice(admin: AdminUser, id: string, price: number, ip?: string) {
+  /** Manual price change. Promo 2 is derived from Promo 1; a lower Promo 2 is shown to dealers as a discount. */
+  async setPrices(admin: AdminUser, id: string, p: { price: number; promo1Price: number; promo3Price?: number }, ip?: string) {
     const c = await this.db.car.findUnique({ where: { id } });
     if (!c) throw new NotFoundException('Maşın tapılmadı');
-    const old = Number(c.price);
-    if (old === price) return { ok: true };
-    await this.db.car.update({ where: { id }, data: { price, previousPrice: price < old ? c.price : null, priceChangedAt: new Date() } });
-    await this.audit.record(this.actor(admin, ip), 'stock.price_changed', { vin: c.vin, from: old, to: price });
-    return { ok: true, discount: price < old };
+    if (p.promo1Price > p.price) throw new BadRequestException('Promo 1 satış qiymətindən böyük ola bilməz');
+    if (p.promo3Price !== undefined && !hasPermission(admin, 'COST_VIEW')) throw new ForbiddenException('Promo 3-ü dəyişmək üçün icazəniz yoxdur');
+    const promo2 = promo2From(p.promo1Price);
+    const old2 = Number(c.promo2Price);
+    await this.db.car.update({
+      where: { id },
+      data: {
+        price: p.price, promo1Price: p.promo1Price, promo2Price: promo2, ...(p.promo3Price !== undefined ? { promo3Price: p.promo3Price } : {}),
+        ...(promo2 !== old2 ? { previousPrice: promo2 < old2 ? c.promo2Price : null, priceChangedAt: new Date() } : {}),
+      },
+    });
+    await this.audit.record(this.actor(admin, ip), 'stock.price_changed', { vin: c.vin, price: [Number(c.price), p.price], promo1: [Number(c.promo1Price), p.promo1Price], promo3Changed: p.promo3Price !== undefined });
+    return { ok: true, promo2Price: promo2, discount: promo2 < old2 };
   }
 
   // ---------- Admin users ----------
@@ -199,7 +218,7 @@ export class AdminService {
   }
 
   // ---------- Stock ----------
-  async stock(filter: { status?: CarStatus; tier?: number; q?: string }) {
+  async stock(admin: AdminUser, filter: { status?: CarStatus; tier?: number; q?: string }) {
     const now = new Date();
     const where: Prisma.CarWhereInput = { status: filter.status ?? { in: ['AVAILABLE', 'RESERVED', 'SOLD'] } };
     if (filter.q) where.OR = [{ vin: { contains: filter.q, mode: 'insensitive' } }, { model: { contains: filter.q, mode: 'insensitive' } }, { brand: { contains: filter.q, mode: 'insensitive' } }];
@@ -212,7 +231,7 @@ export class AdminService {
         const age = ageInDays(c.arrivalDate, now);
         return {
           id: c.id, vin: c.vin, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
-          arrivalDate: c.arrivalDate, price: Number(c.price), previousPrice: c.previousPrice ? Number(c.previousPrice) : null, status: c.status, age, tier: tierForAge(age)?.id ?? null,
+          arrivalDate: c.arrivalDate, ...this.prices(admin, c), status: c.status, age, tier: tierForAge(age)?.id ?? null,
           dealer: c.reservations[0]?.dealer.name ?? c.sale?.dealer.name ?? null,
         };
       })

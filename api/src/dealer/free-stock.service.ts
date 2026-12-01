@@ -50,7 +50,9 @@ export class FreeStockService {
       const res = c.reservations[0];
       bucket.cars.push({
         id: c.id, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
-        vinTail: c.vin.slice(-6), age, price: Number(c.price), previousPrice: c.previousPrice ? Number(c.previousPrice) : null,
+        vinTail: c.vin.slice(-6), age,
+        price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price),
+        previousPromo2Price: c.previousPrice ? Number(c.previousPrice) : null,
         status: c.status === 'RESERVED' ? (res?.dealerId === dealer.id ? 'RESERVED_BY_ME' : 'RESERVED') : 'AVAILABLE',
         reservationExpiresAt: res?.dealerId === dealer.id ? res.expiresAt : undefined,
       });
