@@ -1,0 +1,49 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Brand } from '../components/ui';
+import { api } from '../lib/api';
+
+const ERRORS: Record<string, string> = {
+  not_authorized: 'Bu Microsoft hesabı admin siyahısında yoxdur. Super admin ilə əlaqə saxlayın.',
+  wrong_tenant: 'Yalnız Group Motors korporativ hesabı ilə daxil olmaq olar.',
+  invalid_state: 'Giriş sessiyası etibarsızdır, yenidən cəhd edin.',
+  token_exchange_failed: 'Microsoft girişi tamamlanmadı, yenidən cəhd edin.',
+  invalid_request: 'Giriş tamamlanmadı, yenidən cəhd edin.',
+};
+
+export default function AdminLogin() {
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const [cfg, setCfg] = useState<{ microsoft: boolean; devLogin: boolean } | null>(null);
+  const [err, setErr] = useState(ERRORS[params.get('error') ?? ''] ?? '');
+
+  useEffect(() => {
+    api.get<{ microsoft: boolean; devLogin: boolean }>('/admin/auth/config').then(setCfg).catch((e) => setErr((e as Error).message));
+  }, []);
+
+  const dev = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    try { await api.post('/admin/auth/dev-login', { email: new FormData(e.currentTarget).get('email') }); nav('/admin', { replace: true }); }
+    catch (e2) { setErr((e2 as Error).message); }
+  };
+
+  return (
+    <div className="auth pad">
+      <div className="acard">
+        <Brand sub="Free Stock · admin paneli" />
+        <h1>Admin girişi</h1>
+        <p className="hint" style={{ fontSize: 15 }}>Group Motors korporativ Microsoft 365 hesabınızla daxil olun.</p>
+        {err && <div className="err" role="alert">{err}</div>}
+        {cfg?.microsoft && <a className="btn" href="/api/admin/auth/login" style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}>Microsoft 365 ilə daxil ol</a>}
+        {cfg && !cfg.microsoft && !cfg.devLogin && <p className="hint">Microsoft 365 girişi hələ konfiqurasiya olunmayıb.</p>}
+        {cfg?.devLogin && (
+          <form onSubmit={dev} style={{ display: 'grid', gap: 10 }}>
+            <div className="demo">Test rejimi: yalnız lokal mühitdə görünür.</div>
+            <label>E-poçt<input name="email" type="email" required defaultValue="admin.demo@groupmotors.az" /></label>
+            <button className="btn ghost">Test girişi</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

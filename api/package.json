@@ -9,7 +9,9 @@
     "test": "vitest run",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
-    "seed": "ts-node --transpile-only prisma/seed.ts"
+    "seed": "ts-node --transpile-only prisma/seed.ts",
+    "build:seed": "tsc prisma/seed.ts --outDir dist-seed --module commonjs --target ES2022 --esModuleInterop --skipLibCheck",
+    "seed:prod": "node dist-seed/seed.js"
   },
   "dependencies": {
     "@azure/msal-node": "3.8.10",
