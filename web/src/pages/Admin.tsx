@@ -77,7 +77,7 @@ export default function Admin({ me }: { me: AdminMe }) {
         {tab === 'audit' && <Audit />}
         {tab === 'rules' && <Rules />}
       </div></main>
-      <Modal open={!!digest} onClose={closeDigest}>
+      <Modal open={!!digest} onClose={closeDigest} wide>
         {digest && <DigestView d={digest} onStock={() => { closeDigest(); setTab('stock'); }} onRes={() => { closeDigest(); setTab('res'); }} onClose={closeDigest} />}
       </Modal>
     </>
@@ -94,7 +94,7 @@ function DigestList({ title, hint, cars, tone }: { title: string; hint: string; 
   if (!cars.length) return null;
   return (
     <section style={{ display: 'grid', gap: 6 }}>
-      <h3 style={{ fontSize: 16, color: tone === 'red' ? 'var(--red)' : undefined }}>{title} <span className="hint" style={{ fontWeight: 400 }}>· {cars.length} maşın</span></h3>
+      <h3 style={{ fontSize: 16, color: tone === 'red' ? 'var(--acc)' : undefined }}>{title} <span className="hint" style={{ fontWeight: 400 }}>· {cars.length} maşın</span></h3>
       <p className="hint" style={{ margin: 0 }}>{hint}</p>
       <table style={{ fontSize: 13 }}><tbody>{cars.slice(0, 12).map((c) => (
         <tr key={c.id}><td><b>{c.brand} {c.model}</b> {c.trim} · {c.year}<br /><span className="hint mono">{c.vin}</span></td><td className="n">{c.age} gün{c.tier ? <><br /><span className="hint">{TIER_LABEL[c.tier]}</span></> : null}</td><td className="n">{money(c.price)}{c.status === 'RESERVED' && <><br /><span className="tag res">Rezervdə</span></>}</td></tr>
@@ -107,7 +107,7 @@ function DigestView({ d: g, onStock, onRes, onClose }: { d: Digest; onStock: () 
   const since = g.days === 1 ? 'dünəndən bəri' : `son ${g.days} gündə`;
   const nothing = !g.newlyFree.length && !g.olderTier.length && !g.alerts.length;
   return (
-    <div style={{ display: 'grid', gap: 16, maxHeight: '82vh', overflow: 'auto', minWidth: 'min(640px, 86vw)' }}>
+    <div className="sheet">
       <div><h2 style={{ fontSize: 24 }}>Stok köhnəlməsi · gündəlik xülasə</h2><p className="hint" style={{ margin: '4px 0 0' }}>{d(g.date)} · dəyişikliklər {since}</p></div>
       <div className="kpis" style={{ margin: 0 }}>{g.byTier.map((t) => <div key={t.tier} className="kpi"><b>{t.count}</b><span>{TIER_LABEL[t.tier]} · {money(t.value)}</span></div>)}</div>
       {g.over.some((o) => o.count) && <div className="banner">Uzun müddət satılmayan: {g.over.filter((o) => o.count).map((o) => `${o.age}+ gün: ${o.count} maşın`).join(' · ')}</div>}
@@ -224,7 +224,7 @@ function Reports() {
           <div className="kpi"><b>{r.kpi.conversion === null ? '—' : `${r.kpi.conversion}%`}</b><span>Rezervdən satışa çevrilmə · {r.kpi.reservations} rezerv</span></div>
           <div className="kpi"><b>{r.kpi.cancelled + r.kpi.expired + r.kpi.rejected}</b><span>Satışsız rezerv: {r.kpi.cancelled} ləğv, {r.kpi.expired} vaxtı bitdi, {r.kpi.rejected} rədd</span></div>
           <div className="kpi"><b>{Math.round(r.kpi.blockedHours)}</b><span>Stokun satışsız məşğul saxlandığı saat</span></div>
-          <div className="kpi"><b style={{ color: r.kpi.riskyDealers ? 'var(--red)' : undefined }}>{r.kpi.riskyDealers}</b><span>Riskli diler</span></div>
+          <div className="kpi"><b style={{ color: r.kpi.riskyDealers ? 'var(--acc)' : undefined }}>{r.kpi.riskyDealers}</b><span>Riskli diler</span></div>
           <div className="kpi"><b>{r.kpi.avgAgeAtSale ?? '—'}</b><span>Satışda orta yaş, gün</span></div>
           <div className="kpi"><b>{r.kpi.freeStock}</b><span>Hazırda free stock · {money(r.kpi.freeStockValue)}</span></div>
         </div>
@@ -234,16 +234,16 @@ function Reports() {
             <h3 style={{ fontSize: 18, marginBottom: 12 }}>Son 6 ay</h3>
             <div className="bars" role="img" aria-label="Son 6 ayda satış və satışsız rezervlər">
               {r.trend.map((t) => (
-                <div key={t.period} className="bar">
+                <div key={t.period} className="tbar">
                   <div className="cols">
-                    <i style={{ height: `${(t.sold / maxT) * 100}%`, background: 'var(--red)' }} title={`${t.sold} satış`} />
+                    <i style={{ height: `${(t.sold / maxT) * 100}%`, background: 'var(--acc)' }} title={`${t.sold} satış`} />
                     <i style={{ height: `${(t.failed / maxT) * 100}%`, background: '#a3a3a3' }} title={`${t.failed} satışsız rezerv`} />
                   </div>
                   <b>{t.sold}</b><span>{periodLabel(t.period).slice(0, 3)}</span>
                 </div>
               ))}
             </div>
-            <div className="legend"><span><i style={{ background: 'var(--red)' }} />Satış</span><span><i style={{ background: '#a3a3a3' }} />Satışsız rezerv (ləğv, vaxtı bitən, rədd)</span></div>
+            <div className="legend"><span><i style={{ background: 'var(--acc)' }} />Satış</span><span><i style={{ background: '#a3a3a3' }} />Satışsız rezerv (ləğv, vaxtı bitən, rədd)</span></div>
           </section>
           <section className="rule">
             <h3 style={{ fontSize: 18, marginBottom: 12 }}>Bölmələr üzrə</h3>
@@ -299,7 +299,7 @@ function Reports() {
                 <td className="n" data-l="Tarix">{dt(s.soldAt)}</td><td data-l="Diler">{s.dealer}</td>
                 <td data-l="Maşın">{s.car} · {s.year}<br /><span className="hint mono">{s.vin}</span></td>
                 <td className="n" data-l="Yaş">{s.ageAtSale} gün</td><td className="n" data-l="Satış">{money(s.price)}</td><td className="n" data-l="Diler">{money(s.dealerPrice)}</td>
-                {s.margin !== null && <td className="n" data-l="Marja" style={{ color: s.margin < 0 ? 'var(--red)' : undefined }}>{money(s.margin)}</td>}
+                {s.margin !== null && <td className="n" data-l="Marja" style={{ color: s.margin < 0 ? 'var(--acc)' : undefined }}>{money(s.margin)}</td>}
               </tr>
             ))}</tbody></table></div>
         )}
@@ -518,7 +518,7 @@ function Photos({ me }: { me: AdminMe }) {
   return (
     <>
       <div className="hd"><h2>Model şəkilləri</h2>{edit && missing > 0 && <button className="btn" onClick={autoAll}>Çatmayanları avtomatik tap</button>}</div>
-      <p className="hint" style={{ marginBottom: 16 }}>Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP, 8 MB-a qədər; ən yaxşı nəticə üçün açıq fonda, yandan çəkilmiş, üfüqi (16:10) foto. Excel ilə gələn yeni model-illər üçün sistem açıq lisenziyalı foto (Wikimedia Commons) avtomatik tapır, fonunu silib vahid fona qoyur. Bəyənmədiyiniz şəkli "Başqa şəkil" ilə dəyişin və ya rəsmi fotonu yükləyin, yüklənmiş foto avtomatik dəyişdirilmir.{missing ? <> <b style={{ color: 'var(--red)' }}>{missing} model-ildə öz şəkli yoxdur.</b></> : null}</p>
+      <p className="hint" style={{ marginBottom: 16 }}>Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP, 8 MB-a qədər; ən yaxşı nəticə üçün açıq fonda, yandan çəkilmiş, üfüqi (16:10) foto. Excel ilə gələn yeni model-illər üçün sistem açıq lisenziyalı foto (Wikimedia Commons) avtomatik tapır, fonunu silib vahid fona qoyur. Bəyənmədiyiniz şəkli "Başqa şəkil" ilə dəyişin və ya rəsmi fotonu yükləyin, yüklənmiş foto avtomatik dəyişdirilmir.{missing ? <> <b style={{ color: 'var(--acc)' }}>{missing} model-ildə öz şəkli yoxdur.</b></> : null}</p>
       {!list ? <Spinner /> : !list.length ? <div className="empty">Stokda model yoxdur</div> : (
         <div className="grid">{list.map((r) => {
           const k = `${r.brand}|${r.model}|${r.year}`;
