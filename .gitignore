@@ -5,3 +5,4 @@ dist/
 coverage/
 api/uploads/
 dist-seed
+*.tsbuildinfo
