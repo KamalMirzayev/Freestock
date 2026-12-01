@@ -64,5 +64,13 @@ check "limited admin cannot read audit" "$(code -b "$L" "$API/admin/audit")" 403
 check "network list" "$(code -b "$A" "$API/admin/network")" 200
 check "network add" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/network" -d '{"cidr":"203.0.113.0/24","label":"Ofis"}')" 201
 check "network bad cidr" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/network" -d '{"cidr":"999.1.1.1","label":"x"}')" 400
+check "price discount" "$(code -b "$A" "${H[@]}" -X PATCH "$API/admin/stock/$C3/price" -d '{"price":1000}')" 200
+check "announcement send" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/announcements" -d "{\"title\":\"Endirim\",\"body\":\"Bu maşına endirim edildi\",\"carIds\":[\"$C3\"],\"dealerIds\":\"ALL\",\"sms\":true}")" 201
+check "limited admin cannot announce" "$(code -b "$L" "${H[@]}" -X POST "$API/admin/announcements" -d '{"title":"abc","body":"abc","dealerIds":"ALL"}')" 403
+code -b "$N" "$API/dealer/announcements" >/dev/null
+python3 -c "import json;a=json.load(open('$D/out'));assert a[0]['title']=='Endirim' and a[0]['cars'][0]['previousPrice'] and a[0]['readAt'] is None" && check "dealer sees announcement with discount" 1 1
+AID=$(python3 -c "import json;print(json.load(open('$D/out'))[0]['id'])")
+check "mark read" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/announcements/$AID/read")" 200
+check "dealer changes own password" "$(code -b "$N" -c "$N" "${H[@]}" -X POST "$API/auth/password" -d '{"currentPassword":"Yeni#Parol2026","newPassword":"Diger#Parol2027"}')" 200
 check "audit log" "$(code -b "$A" "$API/admin/audit")" 200
 echo "passed $pass, failed $fail"; rm -rf "$D"; [ "$fail" = 0 ]

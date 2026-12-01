@@ -155,6 +155,17 @@ export class AdminService {
     return { voen: d.voen, name: d.name, tempPassword: t.pw, tempPasswordExpiresAt: t.expires };
   }
 
+  /** Manual price change. A lower price keeps the old one as previousPrice (shown as a discount). */
+  async setPrice(admin: AdminUser, id: string, price: number, ip?: string) {
+    const c = await this.db.car.findUnique({ where: { id } });
+    if (!c) throw new NotFoundException('Maşın tapılmadı');
+    const old = Number(c.price);
+    if (old === price) return { ok: true };
+    await this.db.car.update({ where: { id }, data: { price, previousPrice: price < old ? c.price : null, priceChangedAt: new Date() } });
+    await this.audit.record(this.actor(admin, ip), 'stock.price_changed', { vin: c.vin, from: old, to: price });
+    return { ok: true, discount: price < old };
+  }
+
   // ---------- Admin users ----------
   admins() {
     return this.db.adminUser.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, role: true, permissions: true, active: true, createdAt: true } });
@@ -201,7 +212,7 @@ export class AdminService {
         const age = ageInDays(c.arrivalDate, now);
         return {
           id: c.id, vin: c.vin, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
-          arrivalDate: c.arrivalDate, price: Number(c.price), status: c.status, age, tier: tierForAge(age)?.id ?? null,
+          arrivalDate: c.arrivalDate, price: Number(c.price), previousPrice: c.previousPrice ? Number(c.previousPrice) : null, status: c.status, age, tier: tierForAge(age)?.id ?? null,
           dealer: c.reservations[0]?.dealer.name ?? c.sale?.dealer.name ?? null,
         };
       })

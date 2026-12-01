@@ -4,16 +4,28 @@ import { z } from 'zod';
 import { CurrentSession, DealerGuard } from '../auth/guards';
 import { LoadedSession } from '../auth/session.service';
 import { clientIp, parse, Req } from '../common/http';
+import { AnnouncementService } from '../admin/announcement.service';
 import { FreeStockService } from './free-stock.service';
 
 @Controller('dealer')
 @UseGuards(DealerGuard)
 export class DealerController {
-  constructor(private readonly svc: FreeStockService) {}
+  constructor(private readonly svc: FreeStockService, private readonly announcements: AnnouncementService) {}
 
   @Get('catalog')
   catalog(@CurrentSession() s: LoadedSession) {
     return this.svc.catalog(s.dealer!);
+  }
+
+  @Get('announcements')
+  announcementList(@CurrentSession() s: LoadedSession) {
+    return this.announcements.forDealer(s.dealer!);
+  }
+
+  @Post('announcements/:id/read')
+  @HttpCode(200)
+  read(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession) {
+    return this.announcements.markRead(s.dealer!, id);
   }
 
   @Post('reservations')

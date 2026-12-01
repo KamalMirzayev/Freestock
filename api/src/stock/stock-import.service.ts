@@ -111,7 +111,12 @@ export class StockImportService {
       for (const r of rows) {
         const data = { brand: r.brand, model: r.model, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate, price: new Prisma.Decimal(r.price) };
         if (existing.has(r.vin)) {
-          await tx.car.update({ where: { vin: r.vin }, data });
+          const cur = await tx.car.findUnique({ where: { vin: r.vin }, select: { price: true } });
+          const changed = cur && Number(cur.price) !== r.price;
+          await tx.car.update({
+            where: { vin: r.vin },
+            data: { ...data, ...(changed ? { previousPrice: r.price < Number(cur!.price) ? cur!.price : null, priceChangedAt: new Date() } : {}) },
+          });
           await tx.car.updateMany({ where: { vin: r.vin, status: 'REMOVED' }, data: { status: 'AVAILABLE' } });
           updated++;
         } else {

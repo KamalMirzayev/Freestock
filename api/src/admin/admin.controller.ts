@@ -9,6 +9,7 @@ import { clientIp, parse, Req } from '../common/http';
 import { periodOf } from '../common/time';
 import { StockImportService } from '../stock/stock-import.service';
 import { AdminNetworkService } from './admin-network.service';
+import { AnnouncementService } from './announcement.service';
 import { AdminService } from './admin.service';
 
 const phone = z.string().trim().regex(/^\+?994\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Telefon +994 XX XXX XX XX formatında olmalıdır');
@@ -20,7 +21,7 @@ const DealerCreate = z.object({
   accountManagerId: z.string().uuid(),
 });
 const DealerUpdate = DealerCreate.omit({ voen: true }).partial();
-const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW'] as const;
+const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND'] as const;
 const AdminCreate = z.object({
   name: z.string().trim().min(2).max(120), email: z.string().trim().email(),
   role: z.enum(['ACCOUNT_MANAGER', 'SUPER_ADMIN']), permissions: z.array(z.enum(PERMS)).max(PERMS.length).default([]),
@@ -30,7 +31,7 @@ const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active:
 @Controller('admin')
 @UseGuards(InternalNetworkGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService) {}
+  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService) {}
 
   @Get('reservations')
   reservations(@Query('status') status = 'ACTIVE') {
@@ -146,6 +147,28 @@ export class AdminController {
   @RequirePermission('NETWORK_MANAGE')
   networkRemove(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
     return this.network.remove(s.admin!, id, clientIp(req));
+  }
+
+  @Patch('stock/:id/price')
+  @RequirePermission('STOCK_IMPORT')
+  setPrice(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const { price } = parse(z.object({ price: z.coerce.number().positive().max(10_000_000) }), body);
+    return this.svc.setPrice(s.admin!, id, price, clientIp(req));
+  }
+
+  @Get('announcements')
+  announcementList() { return this.announcements.list(); }
+
+  @Post('announcements')
+  @RequirePermission('ANNOUNCEMENTS_SEND')
+  announce(@Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const dto = parse(z.object({
+      title: z.string().trim().min(3).max(120), body: z.string().trim().min(3).max(2000),
+      carIds: z.array(z.string().uuid()).max(50).default([]),
+      dealerIds: z.union([z.literal('ALL'), z.array(z.string().uuid()).min(1).max(500)]),
+      sms: z.boolean().default(false),
+    }), body);
+    return this.announcements.create(s.admin!, dto, clientIp(req));
   }
 
   @Get('audit')

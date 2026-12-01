@@ -25,7 +25,7 @@ export class FreeStockService {
 
   async catalog(dealer: Dealer) {
     const now = new Date();
-    const [progress, cars, mine, monthSales] = await Promise.all([
+    const [progress, cars, mine, monthSales, unreadAnnouncements] = await Promise.all([
       this.progressFor(dealer.id),
       this.db.car.findMany({
         where: { status: { in: ['AVAILABLE', 'RESERVED'] }, arrivalDate: { lte: arrivalCutoff(MIN_FREE_STOCK_AGE, now) } },
@@ -34,6 +34,7 @@ export class FreeStockService {
       }),
       this.activeReservations(dealer.id),
       this.db.sale.count({ where: { dealerId: dealer.id, period: periodOf(now) } }),
+      this.db.announcementRecipient.count({ where: { dealerId: dealer.id, readAt: null } }),
     ]);
     const tiers = TIERS.map((t) => ({ id: t.id, minAge: t.minAge, maxAge: t.maxAge, unlock: t.unlock, open: progress.open[t.id], cars: [] as unknown[] }));
     for (const c of cars) {
@@ -49,7 +50,7 @@ export class FreeStockService {
       const res = c.reservations[0];
       bucket.cars.push({
         id: c.id, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
-        vinTail: c.vin.slice(-6), age, price: Number(c.price),
+        vinTail: c.vin.slice(-6), age, price: Number(c.price), previousPrice: c.previousPrice ? Number(c.previousPrice) : null,
         status: c.status === 'RESERVED' ? (res?.dealerId === dealer.id ? 'RESERVED_BY_ME' : 'RESERVED') : 'AVAILABLE',
         reservationExpiresAt: res?.dealerId === dealer.id ? res.expiresAt : undefined,
       });
@@ -59,6 +60,7 @@ export class FreeStockService {
       period: periodOf(now),
       progress,
       monthSales,
+      unreadAnnouncements,
       reservations: { active: mine.length, max: POLICY.maxActiveReservations, hours: POLICY.reservationHours, items: mine.map((r) => ({ id: r.id, carId: r.carId, model: `${r.car.brand} ${r.car.model}`, expiresAt: r.expiresAt })) },
       tiers,
     };

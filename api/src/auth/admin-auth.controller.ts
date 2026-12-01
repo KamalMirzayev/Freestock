@@ -95,7 +95,7 @@ export class AdminAuthController {
   @UseGuards(AdminGuard)
   me(@CurrentSession() s: LoadedSession) {
     const a = s.admin!;
-    return { id: a.id, name: a.name, email: a.email, role: a.role, permissions: a.role === 'SUPER_ADMIN' ? ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW'] : a.permissions };
+    return { id: a.id, name: a.name, email: a.email, role: a.role, permissions: a.role === 'SUPER_ADMIN' ? ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND'] : a.permissions };
   }
 
   @Post('logout')

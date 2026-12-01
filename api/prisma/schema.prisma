@@ -21,6 +21,7 @@ enum Permission {
   USERS_MANAGE
   NETWORK_MANAGE
   AUDIT_VIEW
+  ANNOUNCEMENTS_SEND
 }
 
 enum CarStatus {
@@ -92,6 +93,7 @@ model Dealer {
   sales        Sale[]
   sessions     Session[]
   challenges   LoginChallenge[]
+  announcements AnnouncementRecipient[]
 }
 
 model Car {
@@ -104,12 +106,16 @@ model Car {
   mileageKm   Int       @default(0)
   arrivalDate DateTime  @db.Date
   price       Decimal   @db.Decimal(12, 2)
+  /** Set when the price goes down (discount); shown struck through to dealers. */
+  previousPrice  Decimal?  @db.Decimal(12, 2)
+  priceChangedAt DateTime?
   status      CarStatus @default(AVAILABLE)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  reservations Reservation[]
-  sale         Sale?
+  reservations  Reservation[]
+  sale          Sale?
+  announcements AnnouncementCar[]
 
   @@index([status, arrivalDate])
 }
@@ -214,4 +220,39 @@ model AdminIpRule {
   label       String
   createdById String
   createdAt   DateTime @default(now())
+}
+
+/** Notice from Group Motors to dealers (e.g. a discount on specific cars). */
+model Announcement {
+  id          String   @id @default(uuid())
+  title       String
+  body        String
+  toAll       Boolean
+  sms         Boolean  @default(false)
+  createdById String
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  cars       AnnouncementCar[]
+  recipients AnnouncementRecipient[]
+}
+
+model AnnouncementCar {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  carId          String
+  car            Car          @relation(fields: [carId], references: [id])
+
+  @@id([announcementId, carId])
+}
+
+model AnnouncementRecipient {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  dealerId       String
+  dealer         Dealer       @relation(fields: [dealerId], references: [id])
+  readAt         DateTime?
+
+  @@id([announcementId, dealerId])
+  @@index([dealerId, readAt])
 }
