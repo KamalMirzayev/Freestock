@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ForbiddenException, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, ForbiddenException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { StockImportService } from '../stock/stock-import.service';
 import { AdminNetworkService } from './admin-network.service';
 import { AnnouncementService } from './announcement.service';
 import { PHOTO_MAX_BYTES, PhotoService } from '../photos/photo.service';
+import { PhotoAutoService } from '../photos/photo-auto.service';
 import { AdminService } from './admin.service';
 
 const phone = z.string().trim().regex(/^\+?994\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Telefon +994 XX XXX XX XX formatında olmalıdır');
@@ -32,7 +33,7 @@ const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active:
 @Controller('admin')
 @UseGuards(InternalNetworkGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService) {}
+  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService, private readonly photoAuto: PhotoAutoService) {}
 
   @Get('reservations')
   reservations(@CurrentSession() s: LoadedSession, @Query('status') status = 'ACTIVE') {
@@ -131,7 +132,9 @@ export class AdminController {
     if (!/\.xlsx$/i.test(file.originalname)) throw new BadRequestException('Yalnız .xlsx faylı qəbul olunur');
     const m = parse(z.enum(['FULL', 'DAILY']), mode ?? 'DAILY');
     if (m === 'FULL' && s.admin!.role !== 'SUPER_ADMIN') throw new ForbiddenException('Tam yükləməni yalnız super admin edə bilər');
-    return this.importer.import(s.admin!, file.originalname, file.buffer, m, clientIp(req));
+    const result = await this.importer.import(s.admin!, file.originalname, file.buffer, m, clientIp(req));
+    void this.photoAuto.fillMissing(); // new model-years get photos in the background
+    return result;
   }
 
   @Get('photos')
@@ -144,6 +147,23 @@ export class AdminController {
     if (!file) throw new BadRequestException('Şəkil seçilməyib');
     const { brand, model, year } = parse(z.object({ brand: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(80), year: z.coerce.number().int().min(2000).max(2100) }), body);
     return this.photos.upsert(s.admin!, brand, model, year, file.buffer, clientIp(req));
+  }
+
+  @Post('photos/auto')
+  @HttpCode(202)
+  @RequirePermission('STOCK_IMPORT')
+  photoAutoAll() {
+    void this.photoAuto.fillMissing();
+    return { started: true };
+  }
+
+  @Post('photos/auto-one')
+  @RequirePermission('STOCK_IMPORT')
+  async photoAutoOne(@Body() body: unknown, @CurrentSession() s: LoadedSession) {
+    const { brand, model, year, next } = parse(z.object({ brand: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(80), year: z.coerce.number().int().min(2000).max(2100), next: z.boolean().default(false) }), body);
+    const ok = await this.photoAuto.fill(brand, model, year, { by: s.admin!.name, next });
+    if (!ok) throw new NotFoundException('Uyğun açıq lisenziyalı şəkil tapılmadı. Rəsmi fotonu yükləyin.');
+    return { ok };
   }
 
   @Delete('photos/:id')

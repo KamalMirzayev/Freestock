@@ -13,6 +13,11 @@ services:
       interval: 10s
       retries: 5
 
+  imgproc:
+    build: ./imgproc
+    restart: unless-stopped
+    # No ports: reachable only by the api container.
+
   api:
     build: ./api
     restart: unless-stopped
@@ -24,6 +29,7 @@ services:
       DATABASE_URL: postgresql://freestock:${POSTGRES_PASSWORD}@db:5432/freestock
       COOKIE_SECURE: "true"
       ADMIN_DEV_LOGIN: "false"
+      IMGPROC_URL: http://imgproc:7000
 
   web:
     build: ./web

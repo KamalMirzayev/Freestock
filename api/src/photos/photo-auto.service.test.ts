@@ -1,0 +1,50 @@
+import sharp from 'sharp';
+import { describe, expect, it } from 'vitest';
+import { composeCardImage, keepLargestSubject, scoreCandidate } from './photo-auto.service';
+
+const c = (title: string, licence = 'CC BY-SA 4.0', width = 4000, height = 2600) => ({ title, licence, width, height, url: 'u', artist: 'a', page: title });
+
+describe('photo candidate scoring', () => {
+  it('prefers the exact year and a front view', () => {
+    const a = scoreCandidate(c('2025 Toyota Camry LE, front left.jpg'), 'Toyota', 'Camry', 2025)!;
+    const b = scoreCandidate(c('Toyota Camry Hong Kong (2019).jpg'), 'Toyota', 'Camry', 2025)!;
+    expect(a).toBeGreaterThan(b);
+  });
+  it('rejects rear, interior and non-commercial licences', () => {
+    expect(scoreCandidate(c('2025 Toyota Camry rear.jpg'), 'Toyota', 'Camry', 2025)).toBeNull();
+    expect(scoreCandidate(c('Toyota Camry interior 2025.jpg'), 'Toyota', 'Camry', 2025)).toBeNull();
+    expect(scoreCandidate(c('2025 Toyota Camry.jpg', 'CC BY-NC 4.0'), 'Toyota', 'Camry', 2025)).toBeNull();
+  });
+  it('ignores photo dates and sibling models', () => {
+    const old = scoreCandidate(c('2003 Toyota RAV4 L, front left, 06-15-2025.jpg'), 'Toyota', 'RAV4', 2025)!;
+    const cur = scoreCandidate(c('2025 Toyota RAV4 Hybrid Adventure.jpg'), 'Toyota', 'RAV4', 2025)!;
+    expect(cur).toBeGreaterThan(old);
+    expect(scoreCandidate(c('2025 Toyota Corolla Cross Red Bull.jpg'), 'Toyota', 'Corolla', 2025)).toBeNull();
+    expect(scoreCandidate(c('BYD Sealion 6 DM-i 2025.jpg'), 'BYD', 'Seal U', 2025)).toBeNull();
+    expect(scoreCandidate(c('BYD Seal U DM-i (2025).jpg'), 'BYD', 'Seal U', 2025)).not.toBeNull();
+  });
+  it('requires the model name and a landscape photo', () => {
+    expect(scoreCandidate(c('2025 Toyota Corolla.jpg'), 'Toyota', 'Camry', 2025)).toBeNull();
+    expect(scoreCandidate(c('2025 Mazda CX-60.jpg', 'CC0', 2000, 3000), 'Mazda', 'CX-60', 2025)).toBeNull();
+    expect(scoreCandidate(c('Mazda CX-60 2025 front.jpg', 'CC0'), 'Mazda', 'CX-60', 2025)).not.toBeNull();
+  });
+});
+
+describe('card image', () => {
+  it('keeps only the largest subject', async () => {
+    const W = 400, H = 200, px = Buffer.alloc(W * H * 4);
+    const box = (x0: number, y0: number, w: number, h: number) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const i = (y * W + x) * 4; px[i] = 200; px[i + 3] = 255; } };
+    box(20, 60, 220, 100); // car
+    box(320, 40, 30, 140); // person
+    const png = await sharp(px, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+    const out = await keepLargestSubject(png);
+    const a = await sharp(out!).extractChannel(3).raw().toBuffer();
+    expect(a[100 * W + 100]).toBeGreaterThan(200);
+    expect(a[100 * W + 335]).toBeLessThan(30);
+  });
+  it('falls back to a cropped photo without the background service', async () => {
+    const src = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#888' } }).jpeg().toBuffer();
+    const meta = await sharp(Buffer.from(await composeCardImage(src))).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(['webp', 1280, 800]);
+  });
+});

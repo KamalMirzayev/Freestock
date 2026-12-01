@@ -18,12 +18,12 @@ export const SnowIcon = () => (
 );
 
 /** Real model photo; a neutral branded placeholder until one is uploaded. */
-export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: string | null } }) {
+export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: string | null; photoCredit?: string | null } }) {
   const [err, setErr] = useState(false);
   return (
     <div className={`pic${c.photoUrl && !err ? ' photo' : ''}`}>
       {c.photoUrl && !err
-        ? <img src={c.photoUrl} alt={`${c.brand} ${c.model}`} loading="lazy" decoding="async" onError={() => setErr(true)} />
+        ? <><img src={c.photoUrl} alt={`${c.brand} ${c.model}`} loading="lazy" decoding="async" onError={() => setErr(true)} />{c.photoCredit && <small className="credit" title={`Foto: ${c.photoCredit}`}>Foto: {c.photoCredit}</small>}</>
         : <div className="nophoto"><Emblem /><span>{c.brand}</span></div>}
     </div>
   );

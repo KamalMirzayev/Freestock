@@ -279,8 +279,21 @@ model ModelPhoto {
   year      Int
   data      Bytes
   bytes     Int
+  /** UPLOAD (admin) or AUTO (open-licensed photo found automatically). Auto never overwrites an upload. */
+  source    String   @default("UPLOAD")
+  /** Attribution for AUTO photos, e.g. "Jane Doe, CC BY-SA 4.0". */
+  credit    String?
+  sourceUrl String?
+  /** Source URLs an admin rejected with "another photo". */
+  rejected  String[] @default([])
   updatedAt DateTime @updatedAt
   updatedBy String
 
   @@unique([brandKey, modelKey, year])
+}
+
+/// Model-years an automatic search found nothing for; retried after a week.
+model PhotoMiss {
+  key     String   @id
+  triedAt DateTime @default(now())
 }

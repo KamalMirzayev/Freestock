@@ -321,7 +321,7 @@ function Stock({ me }: { me: AdminMe }) {
 }
 
 // ---------------- Model photos ----------------
-interface PhotoRow { brand: string; model: string; year: number; fallback: boolean; cars: number; photoId: string | null; url: string | null; updatedAt: string | null; updatedBy: string | null }
+interface PhotoRow { brand: string; model: string; year: number; fallback: boolean; source: 'UPLOAD' | 'AUTO' | null; credit: string | null; sourceUrl: string | null; cars: number; photoId: string | null; url: string | null; updatedAt: string | null; updatedBy: string | null }
 
 function Photos({ me }: { me: AdminMe }) {
   const [list, reload] = useData<PhotoRow[]>('/admin/photos');
@@ -336,10 +336,19 @@ function Photos({ me }: { me: AdminMe }) {
     try { await api.upload('/admin/photos', f); toast(`${r.brand} ${r.model} ${r.year}: şəkil yeniləndi`); reload(); } catch (e) { toast((e as Error).message); } finally { setBusy(null); }
   };
   const missing = list?.filter((r) => !r.photoId && r.cars > 0).length ?? 0;
+  const auto = async (r: PhotoRow) => {
+    const k = `${r.brand}|${r.model}|${r.year}`;
+    setBusy(k);
+    try { await api.post('/admin/photos/auto-one', { brand: r.brand, model: r.model, year: r.year, next: !!r.photoId }); toast(`${r.brand} ${r.model} ${r.year}: yeni şəkil tapıldı`); reload(); }
+    catch (e) { toast((e as Error).message); } finally { setBusy(null); }
+  };
+  const autoAll = async () => {
+    if (await act(() => api.post('/admin/photos/auto'), 'Axtarış başladı. Şəkillər bir neçə dəqiqəyə görünəcək.')) setTimeout(reload, 15_000);
+  };
   return (
     <>
-      <div className="hd"><h2>Model şəkilləri</h2></div>
-      <p className="hint" style={{ marginBottom: 16 }}>Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP, 8 MB-a qədər; ən yaxşı nəticə üçün açıq fonda, yandan çəkilmiş, üfüqi (16:10) foto. Şəkil avtomatik optimallaşdırılır və metadata (GPS və s.) silinir.{missing ? <> <b style={{ color: 'var(--red)' }}>{missing} model-ildə öz şəkli yoxdur.</b></> : null}</p>
+      <div className="hd"><h2>Model şəkilləri</h2>{edit && missing > 0 && <button className="btn" onClick={autoAll}>Çatmayanları avtomatik tap</button>}</div>
+      <p className="hint" style={{ marginBottom: 16 }}>Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP, 8 MB-a qədər; ən yaxşı nəticə üçün açıq fonda, yandan çəkilmiş, üfüqi (16:10) foto. Excel ilə gələn yeni model-illər üçün sistem açıq lisenziyalı foto (Wikimedia Commons) avtomatik tapır, fonunu silib vahid fona qoyur. Bəyənmədiyiniz şəkli "Başqa şəkil" ilə dəyişin və ya rəsmi fotonu yükləyin, yüklənmiş foto avtomatik dəyişdirilmir.{missing ? <> <b style={{ color: 'var(--red)' }}>{missing} model-ildə öz şəkli yoxdur.</b></> : null}</p>
       {!list ? <Spinner /> : !list.length ? <div className="empty">Stokda model yoxdur</div> : (
         <div className="grid">{list.map((r) => {
           const k = `${r.brand}|${r.model}|${r.year}`;
@@ -347,12 +356,14 @@ function Photos({ me }: { me: AdminMe }) {
             <article key={k} className="car" style={{ gap: 8 }}>
               <div className={`pic${r.url ? ' photo' : ''}`} style={{ aspectRatio: '16/10', height: 'auto' }}>{r.url ? <img src={r.url} alt={`${r.brand} ${r.model}`} loading="lazy" /> : <div className="nophoto"><span>Şəkil yoxdur</span></div>}</div>
               <h3>{r.brand} {r.model} · {r.year}</h3>
-              {r.fallback && <span className="tag res" style={{ justifySelf: 'start' }}>Başqa ilin şəkli göstərilir</span>}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{r.fallback && <span className="tag res">Başqa ilin şəkli göstərilir</span>}{r.source === 'AUTO' && <span className="tag">Avtomatik</span>}{r.source === 'UPLOAD' && <span className="tag sold">Rəsmi foto</span>}</div>
+              {r.credit && <div className="hint" style={{ fontSize: 11 }}>Foto: {r.sourceUrl ? <a href={r.sourceUrl} target="_blank" rel="noreferrer noopener">{r.credit}</a> : r.credit}</div>}
               <div className="meta">{r.cars ? `Stokda ${r.cars} maşın` : 'Hazırda stokda yoxdur'}{r.updatedAt ? ` · ${d(r.updatedAt)}, ${r.updatedBy}` : ''}</div>
               {edit && <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
                 <label className={`btn sm${r.photoId ? ' ghost' : ''}`} style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}>{busy === k ? 'Yüklənir…' : r.photoId ? 'Dəyiş' : `${r.year} şəkli yüklə`}
                   <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(r, f); }} />
                 </label>
+                <button className="btn sm ghost" disabled={!!busy} onClick={() => auto(r)} title="Açıq lisenziyalı foto axtar">{busy === k ? '…' : r.photoId ? 'Başqa şəkil' : 'Avtomatik tap'}</button>
                 {r.photoId && <button className="btn sm danger" onClick={() => act(() => api.del(`/admin/photos/${r.photoId}`), 'Şəkil silindi').then(reload)}>Sil</button>}
               </div>}
             </article>

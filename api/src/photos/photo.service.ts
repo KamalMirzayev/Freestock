@@ -33,15 +33,17 @@ export class PhotoService {
    * (a newer year wins a tie), otherwise null.
    */
   async resolver() {
-    const list = await this.db.modelPhoto.findMany({ select: { id: true, brandKey: true, modelKey: true, year: true, updatedAt: true } });
-    const byModel = new Map<string, { year: number; url: string }[]>();
+    const list = await this.db.modelPhoto.findMany({ select: { id: true, brandKey: true, modelKey: true, year: true, updatedAt: true, credit: true } });
+    const byModel = new Map<string, { year: number; url: string; credit: string | null }[]>();
     for (const p of list) {
       const k = `${p.brandKey}|${p.modelKey}`;
-      byModel.set(k, [...(byModel.get(k) ?? []), { year: p.year, url: `/api/photos/${p.id}?v=${p.updatedAt.getTime()}` }]);
+      byModel.set(k, [...(byModel.get(k) ?? []), { year: p.year, url: `/api/photos/${p.id}?v=${p.updatedAt.getTime()}`, credit: p.credit }]);
     }
     return (brand: string, model: string, year: number) => {
       const opts = byModel.get(photoKey(brand, model));
-      return opts?.length ? nearestYear(opts, year).url : null;
+      if (!opts?.length) return null;
+      const o = nearestYear(opts, year);
+      return { url: o.url, credit: o.credit };
     };
   }
 
@@ -49,24 +51,26 @@ export class PhotoService {
   async list() {
     const [groups, photos, resolve] = await Promise.all([
       this.db.car.groupBy({ by: ['brand', 'model', 'year'], where: { status: { in: ['AVAILABLE', 'RESERVED'] } }, _count: true, orderBy: [{ brand: 'asc' }, { model: 'asc' }, { year: 'desc' }] }),
-      this.db.modelPhoto.findMany({ select: { id: true, brandKey: true, modelKey: true, brand: true, model: true, year: true, updatedAt: true, updatedBy: true } }),
+      this.db.modelPhoto.findMany({ select: { id: true, brandKey: true, modelKey: true, brand: true, model: true, year: true, updatedAt: true, updatedBy: true, source: true, credit: true, sourceUrl: true } }),
       this.resolver(),
     ]);
     const k3 = (b: string, m: string, y: number) => `${photoKey(b, m)}|${y}`;
     const exact = new Map(photos.map((p) => [`${p.brandKey}|${p.modelKey}|${p.year}`, p]));
-    const rows = new Map<string, { brand: string; model: string; year: number; cars: number; photoId: string | null; url: string | null; fallback: boolean; updatedAt: Date | null; updatedBy: string | null }>();
+    type Row = { brand: string; model: string; year: number; cars: number; photoId: string | null; url: string | null; fallback: boolean; source: string | null; credit: string | null; sourceUrl: string | null; updatedAt: Date | null; updatedBy: string | null };
+    const rows = new Map<string, Row>();
+    const meta = (p?: (typeof photos)[number]) => ({ source: p?.source ?? null, credit: p?.credit ?? null, sourceUrl: p?.sourceUrl ?? null });
     for (const g of groups) {
       const k = k3(g.brand, g.model, g.year);
       const cur = rows.get(k);
       if (cur) { cur.cars += g._count; continue; }
       const p = exact.get(k);
-      const url = p ? `/api/photos/${p.id}?v=${p.updatedAt.getTime()}` : resolve(g.brand, g.model, g.year);
-      rows.set(k, { brand: g.brand, model: g.model, year: g.year, cars: g._count, photoId: p?.id ?? null, url, fallback: !p && !!url, updatedAt: p?.updatedAt ?? null, updatedBy: p?.updatedBy ?? null });
+      const url = p ? `/api/photos/${p.id}?v=${p.updatedAt.getTime()}` : resolve(g.brand, g.model, g.year)?.url ?? null;
+      rows.set(k, { brand: g.brand, model: g.model, year: g.year, cars: g._count, photoId: p?.id ?? null, url, fallback: !p && !!url, ...meta(p), updatedAt: p?.updatedAt ?? null, updatedBy: p?.updatedBy ?? null });
     }
     // Photos for model years not currently in stock stay listed so they can be replaced or removed.
     for (const p of photos) {
       const k = `${p.brandKey}|${p.modelKey}|${p.year}`;
-      if (!rows.has(k)) rows.set(k, { brand: p.brand, model: p.model, year: p.year, cars: 0, photoId: p.id, url: `/api/photos/${p.id}?v=${p.updatedAt.getTime()}`, fallback: false, updatedAt: p.updatedAt, updatedBy: p.updatedBy });
+      if (!rows.has(k)) rows.set(k, { brand: p.brand, model: p.model, year: p.year, cars: 0, photoId: p.id, url: `/api/photos/${p.id}?v=${p.updatedAt.getTime()}`, fallback: false, ...meta(p), updatedAt: p.updatedAt, updatedBy: p.updatedBy });
     }
     return [...rows.values()];
   }
@@ -84,7 +88,7 @@ export class PhotoService {
     const p = await this.db.modelPhoto.upsert({
       where: { brandKey_modelKey_year: { brandKey, modelKey, year } },
       create: { brandKey, modelKey, year, brand: brand.trim(), model: model.trim(), data, bytes: data.length, updatedBy: admin.name },
-      update: { data, bytes: data.length, updatedBy: admin.name },
+      update: { data, bytes: data.length, updatedBy: admin.name, source: 'UPLOAD', credit: null, sourceUrl: null },
     });
     await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'photo.uploaded', { brand, model, year, bytes: data.length });
     return { id: p.id };

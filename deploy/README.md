@@ -8,7 +8,8 @@ Hədəf: `https://diler.groupmotors.az`. Stack: PostgreSQL + API (NestJS) + Ngin
 - Docker Engine və Compose plugin: `curl -fsSL https://get.docker.com | sh`
 - DNS: `diler.groupmotors.az` A qeydi serverin public IP-sinə.
 - Firewall: 80 və 443 açıq, 22 yalnız ofis IP-lərindən.
-- Serverdən çıxış: `gw.soft-line.az` (SMS) və `login.microsoftonline.com` (admin girişi).
+- Serverdən çıxış: `gw.soft-line.az` (SMS), `login.microsoftonline.com` (admin girişi), `commons.wikimedia.org` və `upload.wikimedia.org` (avtomatik model şəkilləri). Build zamanı əlavə olaraq `pypi.org`, `registry.npmjs.org` və `github.com` (fon silmə modeli).
+- RAM: fon silmə xidməti üçün əlavə ~1 GB.
 
 ## 2. Kod və konfiqurasiya
 

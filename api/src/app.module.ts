@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminController } from './admin/admin.controller';
 import { PhotoController } from './photos/photo.controller';
 import { PhotoService } from './photos/photo.service';
+import { PhotoAutoService } from './photos/photo-auto.service';
 import { AdminNetworkService } from './admin/admin-network.service';
 import { AdminService } from './admin/admin.service';
 import { AnnouncementService } from './admin/announcement.service';
@@ -35,6 +36,7 @@ class HealthController {
   controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController],
   providers: [
     PhotoService,
+    PhotoAutoService,
     PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService, AnnouncementService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },

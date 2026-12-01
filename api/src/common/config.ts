@@ -27,6 +27,10 @@ const schema = z.object({
   ADMIN_BOOTSTRAP_CIDRS: z.string().default('10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32'),
   /** Development-only admin login without Microsoft 365. Refused when NODE_ENV=production. */
   ADMIN_DEV_LOGIN: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Automatic open-licensed model photos (Wikimedia Commons). */
+  PHOTO_AUTO: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  /** Background-removal service (rembg), e.g. http://imgproc:7000. Without it photos keep their background. */
+  IMGPROC_URL: z.string().url().optional(),
 });
 
 export type AppConfig = z.infer<typeof schema>;
