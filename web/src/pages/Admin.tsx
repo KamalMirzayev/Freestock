@@ -125,7 +125,7 @@ function DigestView({ d: g, onStock, onRes, onClose }: { d: Digest; onStock: () 
 }
 
 // ---------------- Reservations ----------------
-interface Res { id: string; status: string; createdAt: string; expiresAt: string; decidedAt?: string; decidedBy?: string; note?: string; extensionRequestedAt: string | null; extendedAt: string | null; dealer: { name: string }; ageAtReserve: number; tier: TierId | null; car: { vin: string; brand: string; model: string; trim: string; year: number; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null } }
+interface Res { id: string; status: string; createdAt: string; expiresAt: string; decidedAt?: string; decidedBy?: string; note?: string; extensionRequestedAt: string | null; extendedAt: string | null; escalatedAt: string | null; fromQueue: boolean; queue: number; overdue: boolean; dealer: { name: string }; ageAtReserve: number; tier: TierId | null; car: { vin: string; brand: string; model: string; trim: string; year: number; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null } }
 interface Sale { id: string; soldAt: string; dealer: string; ageAtSale: number; dealerPrice: number; car: { vin: string; brand: string; model: string; trim: string } }
 
 function Reservations({ me, onChange }: { me: AdminMe; onChange: () => void }) {
@@ -156,7 +156,11 @@ function Reservations({ me, onChange }: { me: AdminMe; onChange: () => void }) {
         <div className="scroll"><table className="stack"><thead><tr><th>Diler</th><th>Maşın</th><th>Yaş</th><th>Bölmə</th><th>Promo 2</th>{me.role === 'SUPER_ADMIN' || can(me, 'COST_VIEW') ? <th>Promo 3</th> : null}<th>{status === 'ACTIVE' ? 'Qalan vaxt' : 'Qərar'}</th><th /></tr></thead>
           <tbody>{list.map((r) => (
             <tr key={r.id}>
-              <td data-l="Diler"><b>{r.dealer.name}</b></td>
+              <td data-l="Diler"><b>{r.dealer.name}</b>{status === 'ACTIVE' && (r.overdue || r.fromQueue || r.queue > 0) && <div className="chips" style={{ marginTop: 4 }}>
+                {r.overdue && <span className="tag res" title={r.escalatedAt ? `Rəhbərliyə ${dt(r.escalatedAt)} bildirilib` : 'Təsdiq gecikir'}>Gecikir{r.escalatedAt ? ' · rəhbərliyə bildirildi' : ''}</span>}
+                {r.fromQueue && <span className="tag">Növbədən keçib</span>}
+                {r.queue > 0 && <span className="tag">Növbədə {r.queue} diler</span>}
+              </div>}</td>
               <td data-l="Maşın">{r.car.brand} {r.car.model} {r.car.trim} · {r.car.year}<br /><span className="mono hint">{r.car.vin}</span></td>
               <td className="n" data-l="Yaş">{r.ageAtReserve} gün</td>
               <td data-l="Bölmə">{r.tier ? TIER_LABEL[r.tier] : '—'}</td>
@@ -329,8 +333,8 @@ function Reports() {
 }
 
 // ---------------- Dealers ----------------
-interface DealerRow { id: string; name: string; voen: string; contactName: string; phone: string; active: boolean; monthlyTarget: number | null; blockedAt: string | null; blockedReason: string | null; accountManager: { id: string; name: string }; pendingFirstLogin: boolean; locked: boolean; monthSales: number; activeReservations: number; progress: { open: Record<TierId, boolean>; highestOpen: TierId } }
-interface AdminRow { id: string; name: string; email: string; role: AdminMe['role']; permissions: Permission[]; active: boolean; digestEmail: boolean }
+interface DealerRow { id: string; name: string; voen: string; contactName: string; phone: string; active: boolean; monthlyTarget: number | null; riskExempt: boolean; limits: { restricted: boolean; risky: boolean; max: number; hours: number; failed: number; conversion: number | null }; lastLoginAt: string | null; blockedAt: string | null; blockedReason: string | null; accountManager: { id: string; name: string }; pendingFirstLogin: boolean; locked: boolean; monthSales: number; activeReservations: number; progress: { open: Record<TierId, boolean>; highestOpen: TierId } }
+interface AdminRow { id: string; name: string; email: string; role: AdminMe['role']; permissions: Permission[]; active: boolean; digestEmail: boolean; escalations: boolean }
 interface TempPw { name: string; voen: string; tempPassword: string; tempPasswordExpiresAt: string }
 
 function Dealers({ me }: { me: AdminMe }) {
@@ -346,7 +350,7 @@ function Dealers({ me }: { me: AdminMe }) {
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const raw = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-    const f: Record<string, unknown> = { ...raw, monthlyTarget: raw.monthlyTarget ? Number(raw.monthlyTarget) : null };
+    const f: Record<string, unknown> = { ...raw, monthlyTarget: raw.monthlyTarget ? Number(raw.monthlyTarget) : null, riskExempt: raw.riskExempt === 'on' };
     try {
       if (edit === 'new') { setPw(await api.post<TempPw>('/admin/dealers', f)); }
       else if (edit) { const { voen: _v, ...rest } = f; void _v; await api.patch(`/admin/dealers/${edit.id}`, rest); toast('Məlumatlar yeniləndi'); }
@@ -368,7 +372,7 @@ function Dealers({ me }: { me: AdminMe }) {
               <td data-l="Menecer">{x.accountManager.name}</td>
               <td className="n" data-l="Bu ay">{x.monthSales}{x.monthlyTarget ? ` / ${x.monthlyTarget}` : ''} satış · {x.activeReservations} rezerv{x.monthlyTarget ? <><br /><span className="hint">hədəf {x.monthlyTarget}</span></> : null}</td>
               <td data-l="Bölmələr"><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div className="mini">{([90, 80, 70, 60] as TierId[]).map((t) => <i key={t} className={x.progress.open[t] ? 'on' : ''} />)}</div><span className="n" style={{ fontSize: 13 }}>{x.progress.highestOpen}+</span></div></td>
-              <td data-l="Hesab">{!x.active ? <span className="tag res" title={x.blockedReason ?? ''}>Bloklanıb</span> : x.locked ? <span className="tag res">Müvəqqəti kilid</span> : x.pendingFirstLogin ? <span className="tag">İlk giriş gözlənilir</span> : <span className="tag sold">Aktiv</span>}{!x.active && x.blockedReason && <div className="hint" style={{ maxWidth: 220 }}>{x.blockedReason}</div>}</td>
+              <td data-l="Hesab">{!x.active ? <span className="tag res" title={x.blockedReason ?? ''}>Bloklanıb</span> : x.locked ? <span className="tag res">Müvəqqəti kilid</span> : x.pendingFirstLogin ? <span className="tag">İlk giriş gözlənilir</span> : <span className="tag sold">Aktiv</span>}{x.active && x.limits?.risky && <><br /><span className={`tag${x.limits.restricted ? ' res' : ''}`} title={`Son 30 gündə ${x.limits.failed} rezerv satışsız bitib, çevrilmə ${Math.round((x.limits.conversion ?? 0) * 100)}%`}>{x.limits.restricted ? `Limit: ${x.limits.max} rezerv, ${x.limits.hours} saat` : 'Riskli · istisna'}</span></>}{x.lastLoginAt && <div className="hint">Son giriş {dt(x.lastLoginAt)}</div>}{!x.active && x.blockedReason && <div className="hint" style={{ maxWidth: 220 }}>{x.blockedReason}</div>}</td>
               <td data-l=""><div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                 {manage && <button className="btn sm ghost" onClick={() => setEdit(x)}>Düzəliş</button>}
                 {manage && <button className="btn sm ghost" onClick={() => act(async () => { setPw(await api.post<TempPw>(`/admin/dealers/${x.id}/reset-password`)); reload(); })}>Parolu sıfırla</button>}
@@ -388,6 +392,7 @@ function Dealers({ me }: { me: AdminMe }) {
           <label className="field">Mobil nömrə (SMS OTP)<input name="phone" required placeholder="+994 50 555 00 00" defaultValue={edit !== 'new' ? edit.phone : ''} /></label>
           <label className="field">Account menecer<select name="accountManagerId" required defaultValue={edit !== 'new' ? edit.accountManager.id : me.id}>{admins?.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label className="field">Aylıq satış hədəfi (istəyə görə)<input name="monthlyTarget" type="number" min={1} max={500} step={1} placeholder="məs. 3" defaultValue={edit !== 'new' && edit.monthlyTarget ? edit.monthlyTarget : ''} /></label>
+          <label className="chk"><input type="checkbox" name="riskExempt" defaultChecked={edit !== 'new' && edit.riskExempt} /><span>Avtomatik limitdən azad et<small>Son 30 gündə 3+ rezerv satışsız bitib və çevrilmə 40%-dən aşağıdırsa, limit avtomatik 1 rezerv və 24 saata enir. Bu dilerə tətbiq olunmasın.</small></span></label>
           {edit === 'new' && <p className="hint">Sistem birdəfəlik parol yaradacaq. İlk girişdə diler öz parolunu təyin edəcək.</p>}
           {edit !== 'new' && <p className="hint">Nömrə dəyişsə, dilerin açıq sessiyaları bağlanır.</p>}
           <div className="acts"><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Ləğv et</button><button className="btn">{edit === 'new' ? 'Qeydiyyatdan keçir' : 'Saxla'}</button></div>
@@ -733,7 +738,7 @@ function Users({ me }: { me: AdminMe }) {
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const body = { name: f.get('name'), role, permissions: f.getAll('perm').map(String), digestEmail: f.get('digestEmail') === 'on', ...(edit === 'new' ? { email: f.get('email') } : { active: f.get('active') === 'on' }) };
+    const body = { name: f.get('name'), role, permissions: f.getAll('perm').map(String), digestEmail: f.get('digestEmail') === 'on', escalations: f.get('escalations') === 'on', ...(edit === 'new' ? { email: f.get('email') } : { active: f.get('active') === 'on' }) };
     const ok = await act(() => (edit === 'new' ? api.post('/admin/admins', body) : api.patch(`/admin/admins/${(edit as AdminRow).id}`, body)), 'Yadda saxlanıldı');
     if (ok) { setEdit(null); reload(); }
   };
@@ -749,7 +754,7 @@ function Users({ me }: { me: AdminMe }) {
               <td data-l="E-poçt">{x.email}</td>
               <td data-l="Rol">{x.role === 'SUPER_ADMIN' ? 'Super admin' : 'Account menecer'}</td>
               <td data-l="İcazələr"><div className="chips">{x.role === 'SUPER_ADMIN' ? <span className="tag sold">Bütün icazələr</span> : x.permissions.length ? x.permissions.map((p) => <span key={p} className="tag">{PERMISSIONS.find((q) => q.id === p)?.label}</span>) : <span className="hint">Yalnız baxış</span>}</div></td>
-              <td data-l="Status">{x.active ? <span className="tag sold">Aktiv</span> : <span className="tag">Deaktiv</span>}{x.digestEmail && <><br /><span className="hint">Səhər xülasəsi e-poçtla</span></>}</td>
+              <td data-l="Status">{x.active ? <span className="tag sold">Aktiv</span> : <span className="tag">Deaktiv</span>}{x.digestEmail && <><br /><span className="hint">Səhər xülasəsi e-poçtla</span></>}{x.escalations && <><br /><span className="hint">Gecikən təsdiqlər e-poçtla</span></>}</td>
               <td data-l="">{manage && x.id !== me.id && <button className="btn sm ghost" onClick={() => openEdit(x)}>Düzəliş</button>}</td>
             </tr>
           ))}</tbody></table></div>
@@ -770,6 +775,7 @@ function Users({ me }: { me: AdminMe }) {
             ))}
           </fieldset>}
           <label className="chk"><input type="checkbox" name="digestEmail" defaultChecked={edit !== 'new' && edit.digestEmail} /><span>Səhər xülasəsi e-poçtla<small>Hər gün saat 09:00-da stok köhnəlməsi xülasəsi bu ünvana göndərilir</small></span></label>
+          <label className="chk"><input type="checkbox" name="escalations" defaultChecked={edit !== 'new' && edit.escalations} /><span>Gecikən təsdiqlər (rəhbərlik)<small>Rezerv 8 saatdan çox təsdiqsiz qalanda e-poçt və Teams bildirişi alır</small></span></label>
           {edit !== 'new' && <label className="chk"><input type="checkbox" name="active" defaultChecked={edit.active} /><span>Aktiv<small>Deaktiv edilən istifadəçinin sessiyaları dərhal bağlanır</small></span></label>}
           <div className="acts"><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Ləğv et</button><button className="btn">Saxla</button></div>
         </form>}
@@ -891,7 +897,7 @@ const ACTIONS: Record<string, string> = {
   'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
   'admin.login.success': 'Admin girişi', 'admin.login.dev': 'Admin test girişi', 'admin.login.denied': 'Admin girişi rədd edildi', 'admin.created': 'İstifadəçi yaradıldı', 'admin.updated': 'İstifadəçi dəyişdi',
   'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'photo.uploaded': 'Model şəkli yükləndi', 'photo.removed': 'Model şəkli silindi', 'announcement.sent': 'Elan göndərildi', 'reports.export': 'Hesabat çıxarıldı',
-  'reservation.extension_requested': 'Diler rezervin uzadılmasını istədi', 'reservation.extended': 'Rezerv 24 saat uzadıldı', 'offer.created': 'Müştəri təklifi hazırlandı',
+  'reservation.extension_requested': 'Diler rezervin uzadılmasını istədi', 'reservation.extended': 'Rezerv 24 saat uzadıldı', 'queue.joined': 'Diler növbəyə yazıldı', 'queue.left': 'Diler növbədən çıxdı', 'queue.promoted': 'Maşın növbə ilə dilerə keçdi', 'reservation.escalated': 'Gecikən təsdiq rəhbərliyə bildirildi', 'session.replaced': 'Yeni girişlə köhnə sessiya bağlandı', 'offer.created': 'Müştəri təklifi hazırlandı',
   'price.requested': 'Maya altı qiymət sorğusu', 'price.rejected': 'Qiymət sorğusu rədd edildi', 'stock.import_rolled_back': 'Yükləmə geri qaytarıldı',
   'apikey.created': 'API açarı yaradıldı', 'apikey.revoked': 'API açarı ləğv edildi',
 };

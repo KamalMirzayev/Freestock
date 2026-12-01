@@ -88,6 +88,36 @@ export class DealerController {
     res.send(f.buffer);
   }
 
+  @Post('queue/:carId')
+  @HttpCode(201)
+  joinQueue(@Param('carId', ParseUUIDPipe) carId: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.joinQueue(s.dealer!, carId, clientIp(req));
+  }
+
+  @Delete('queue/:carId')
+  leaveQueue(@Param('carId', ParseUUIDPipe) carId: string, @CurrentSession() s: LoadedSession) {
+    return this.svc.leaveQueue(s.dealer!, carId);
+  }
+
+  @Get('stats')
+  stats(@CurrentSession() s: LoadedSession) {
+    return this.svc.myStats(s.dealer!);
+  }
+
+  @Post('saved-searches')
+  @HttpCode(200)
+  saveSearches(@Body() body: unknown, @CurrentSession() s: LoadedSession) {
+    const F = z.object({
+      q: z.string().max(60).optional(), brand: z.string().max(40).optional(), model: z.string().max(80).optional(),
+      yearFrom: z.number().int().min(2000).max(2100).optional(), yearTo: z.number().int().min(2000).max(2100).optional(),
+      color: z.string().max(40).optional(), priceMin: z.number().min(0).max(10_000_000).optional(), priceMax: z.number().min(0).max(10_000_000).optional(),
+      discounted: z.boolean().optional(), onlyNew: z.boolean().optional(), onlyFav: z.boolean().optional(),
+      sort: z.enum(['age', 'price_asc', 'price_desc', 'discount', 'newest']).optional(),
+    }).strict();
+    const { list } = parse(z.object({ list: z.array(z.object({ name: z.string().trim().min(1).max(40), filters: F })).max(10) }), body);
+    return this.svc.saveSearches(s.dealer!, list);
+  }
+
   @Get('offer/:carId')
   offer(@Param('carId', ParseUUIDPipe) carId: string, @CurrentSession() s: LoadedSession) {
     return this.svc.offer(s.dealer!, carId);

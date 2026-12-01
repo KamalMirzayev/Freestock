@@ -15,7 +15,7 @@ import { computeProgress, MIN_FREE_STOCK_AGE, tierForAge } from '../tiers/tiers'
 /** Promo 2 below cost needs a second admin. Pure for tests. */
 export const needsSecondApproval = (promo2: number, cost: number) => cost > 0 && promo2 < cost;
 
-export interface DealerInput { name: string; voen: string; contactName: string; phone: string; accountManagerId: string; monthlyTarget?: number | null }
+export interface DealerInput { name: string; voen: string; contactName: string; phone: string; accountManagerId: string; monthlyTarget?: number | null; riskExempt?: boolean }
 
 @Injectable()
 export class AdminService {
@@ -41,12 +41,13 @@ export class AdminService {
 
   async reservations(admin: AdminUser, status: ReservationStatus) {
     const list = await this.db.reservation.findMany({
-      where: { status }, include: { car: true, dealer: { select: { id: true, name: true } }, decidedBy: { select: { name: true } } },
+      where: { status }, include: { car: { include: { _count: { select: { queue: true } } } }, dealer: { select: { id: true, name: true } }, decidedBy: { select: { name: true } } },
       orderBy: status === 'ACTIVE' ? { expiresAt: 'asc' } : { decidedAt: 'desc' }, take: 200,
     });
     return list.map((r) => ({
       id: r.id, status: r.status, createdAt: r.createdAt, expiresAt: r.expiresAt, decidedAt: r.decidedAt, decidedBy: r.decidedBy?.name, note: r.note,
-      extensionRequestedAt: r.extensionRequestedAt, extendedAt: r.extendedAt,
+      extensionRequestedAt: r.extensionRequestedAt, extendedAt: r.extendedAt, escalatedAt: r.escalatedAt, fromQueue: r.fromQueue, queue: r.car._count.queue,
+      overdue: r.status === 'ACTIVE' && Date.now() - r.createdAt.getTime() > POLICY.approvalSlaHours * 3_600_000,
       dealer: r.dealer, ageAtReserve: r.ageAtReserve, tier: tierForAge(r.ageAtReserve)?.id ?? null,
       car: { id: r.car.id, vin: r.car.vin, brand: r.car.brand, model: r.car.model, trim: r.car.trim, year: r.car.year, color: r.car.color, ...this.prices(admin, r.car) },
     }));
@@ -62,6 +63,7 @@ export class AdminService {
       const c = await tx.car.updateMany({ where: { id: r.carId, status: 'RESERVED' }, data: { status: 'SOLD' } });
       if (c.count !== 1) throw new ConflictException('Maşının statusu dəyişib');
       // Unlock counting uses the car's age when the dealer reserved it (the tier they bought from).
+      await tx.queueEntry.deleteMany({ where: { carId: r.carId } }); // sold: nobody waits for it any more
       await tx.sale.create({ data: { carId: r.carId, dealerId: r.dealerId, reservationId: r.id, ageAtSale: r.ageAtReserve, dealerPrice: r.car.promo2Price, period: periodOf(new Date()) } });
     });
     const after = await this.freeStock.progressFor(r.dealerId);
@@ -80,6 +82,7 @@ export class AdminService {
       return res;
     });
     await this.audit.record(this.actor(admin, ip), 'reservation.rejected', { reservationId: id, dealer: r.dealer.name, vin: r.car.vin, note });
+    await this.freeStock.promoteQueue(r.carId);
     return { ok: true };
   }
 
@@ -110,6 +113,7 @@ export class AdminService {
       this.db.sale.findMany({ where: { period }, select: { dealerId: true, ageAtSale: true } }),
       this.db.reservation.groupBy({ by: ['dealerId'], where: { status: 'ACTIVE' }, _count: true }),
     ]);
+    const limits = new Map(await Promise.all(list.map(async (d) => [d.id, await this.freeStock.limitsFor(d)] as const)));
     return list.map((d) => {
       const ages = sales.filter((s) => s.dealerId === d.id).map((s) => s.ageAtSale);
       return {
@@ -118,6 +122,7 @@ export class AdminService {
         accountManager: d.accountManager, createdAt: d.createdAt,
         pendingFirstLogin: d.mustChangePassword, locked: !!d.lockedUntil && d.lockedUntil > new Date(),
         monthSales: ages.length, progress: computeProgress(ages), activeReservations: active.find((a) => a.dealerId === d.id)?._count ?? 0, monthlyTarget: d.monthlyTarget,
+        riskExempt: d.riskExempt, limits: limits.get(d.id), lastLoginAt: d.lastLoginAt,
       };
     });
   }
@@ -154,17 +159,19 @@ export class AdminService {
     if (!d.active) throw new ConflictException('Diler artıq bloklanıb');
     const released = await this.db.$transaction(async (tx) => {
       await tx.dealer.update({ where: { id }, data: { active: false, blockedAt: new Date(), blockedReason: reason, blockedById: admin.id } });
+      await tx.queueEntry.deleteMany({ where: { dealerId: id } });
       const active = await tx.reservation.findMany({ where: { dealerId: id, status: 'ACTIVE' }, select: { id: true, carId: true } });
       for (const r of active) {
         await tx.reservation.update({ where: { id: r.id }, data: { status: 'CANCELLED', decidedAt: new Date(), decidedById: admin.id, note: 'Diler bloklandı' } });
         await tx.car.updateMany({ where: { id: r.carId, status: 'RESERVED' }, data: { status: 'AVAILABLE' } });
       }
-      return active.length;
+      return active;
     });
+    for (const r of released) await this.freeStock.promoteQueue(r.carId);
     await this.sessions.revokeDealer(id);
     await this.db.loginChallenge.updateMany({ where: { dealerId: id, consumedAt: null }, data: { consumedAt: new Date() } });
-    await this.audit.record(this.actor(admin, ip), 'dealer.blocked', { dealerId: id, name: d.name, reason, releasedReservations: released });
-    return { ok: true, releasedReservations: released };
+    await this.audit.record(this.actor(admin, ip), 'dealer.blocked', { dealerId: id, name: d.name, reason, releasedReservations: released.length });
+    return { ok: true, releasedReservations: released.length };
   }
 
   async unblockDealer(admin: AdminUser, id: string, ip?: string) {
@@ -251,7 +258,7 @@ export class AdminService {
 
   // ---------- Admin users ----------
   admins() {
-    return this.db.adminUser.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, role: true, permissions: true, active: true, digestEmail: true, createdAt: true } });
+    return this.db.adminUser.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, role: true, permissions: true, active: true, digestEmail: true, escalations: true, createdAt: true } });
   }
 
   /** Only a super admin can create or promote super admins, and nobody can grant permissions they do not hold. */
@@ -260,7 +267,7 @@ export class AdminService {
     if (admin.role !== 'SUPER_ADMIN' && permissions?.some((p) => !admin.permissions.includes(p))) throw new ForbiddenException('Özünüzdə olmayan icazəni verə bilməzsiniz');
   }
 
-  async createAdmin(admin: AdminUser, input: { name: string; email: string; role: AdminRole; permissions: Permission[]; digestEmail?: boolean }, ip?: string) {
+  async createAdmin(admin: AdminUser, input: { name: string; email: string; role: AdminRole; permissions: Permission[]; digestEmail?: boolean; escalations?: boolean }, ip?: string) {
     this.checkGrant(admin, input.role, input.permissions);
     const email = input.email.toLowerCase();
     if (await this.db.adminUser.findUnique({ where: { email } })) throw new ConflictException('Bu e-poçt artıq mövcuddur');
@@ -269,7 +276,7 @@ export class AdminService {
     return a;
   }
 
-  async updateAdmin(admin: AdminUser, id: string, input: { name?: string; role?: AdminRole; permissions?: Permission[]; active?: boolean; digestEmail?: boolean }, ip?: string) {
+  async updateAdmin(admin: AdminUser, id: string, input: { name?: string; role?: AdminRole; permissions?: Permission[]; active?: boolean; digestEmail?: boolean; escalations?: boolean }, ip?: string) {
     this.checkGrant(admin, input.role, input.permissions);
     const target = await this.db.adminUser.findUnique({ where: { id } });
     if (!target) throw new NotFoundException('İstifadəçi tapılmadı');

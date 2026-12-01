@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/ui';
-import { api } from '../lib/api';
+import { api, takeNotice } from '../lib/api';
 
 const ERRORS: Record<string, string> = {
   not_authorized: 'Bu Microsoft hesabı admin siyahısında yoxdur. Super admin ilə əlaqə saxlayın.',
@@ -15,7 +15,7 @@ export default function AdminLogin() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const [cfg, setCfg] = useState<{ microsoft: boolean; devLogin: boolean } | null>(null);
-  const [err, setErr] = useState(ERRORS[params.get('error') ?? ''] ?? '');
+  const [err, setErr] = useState(() => ERRORS[params.get('error') ?? ''] ?? takeNotice());
 
   useEffect(() => {
     api.get<{ microsoft: boolean; devLogin: boolean }>('/admin/auth/config').then(setCfg).catch((e) => setErr((e as Error).message));

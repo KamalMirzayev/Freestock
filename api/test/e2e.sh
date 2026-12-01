@@ -147,4 +147,59 @@ code -b "$A" "$API/admin/stock?status=REMOVED&q=JTMAPX" >/dev/null; python3 -c "
 check "roll back twice conflicts" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/stock/imports/$BID/rollback")" 409
 check "revoke key" "$(code -b "$A" "${H[@]}" -X DELETE "$API/admin/integration/keys/$KID")" 200
 check "revoked key refused" "$(code -H "authorization: Bearer $KEY" "$API/integration/ping")" 401
+# ---- one active session per user ----
+N2="$D/new2"
+check "second sign-in (same dealer)" "$(code -c "$N2" "${H[@]}" -X POST "$API/auth/login" -d '{"voen":"1234567890","password":"Diger#Parol2027"}')" 200
+check "second sign-in otp" "$(code -c "$N2" -b "$N2" "${H[@]}" -X POST "$API/auth/otp/verify" -d "{\"code\":\"$(otp)\"}")" 200
+check "first session closed by second sign-in" "$(code -b "$N" "$API/dealer/catalog")" 401
+grep -q 'başqa cihazdan' "$D/out" && check "closed session explains why" 1 1 || check "closed session explains why" "$(head -c 80 "$D/out")" message
+check "new session works" "$(code -b "$N2" "$API/dealer/catalog")" 200
+N="$N2"
+A2="$D/admin2"; code -c "$A2" "${H[@]}" -X POST "$API/admin/auth/dev-login" -d '{"email":"admin.demo@groupmotors.az"}' >/dev/null
+check "admin: first session closed by second sign-in" "$(code -b "$A" "$API/admin/dealers")" 401
+A="$A2"
+check "admin: new session works" "$(code -b "$A" "$API/admin/dealers")" 200
+python3 -c "import json;d=[x for x in json.load(open('$D/out')) if x['voen']=='1234567890'][0];assert d['lastLoginAt'] and d['limits']['max']==2" && check "dealer list shows last sign-in and limits" 1 1 || check "dealer list shows last sign-in and limits" 0 1
+
+# ---- backup queue: the car passes to the next dealer when a reservation ends ----
+J2="$D/dealer2"
+check "dealer 1 signs in again" "$(code -c "$J2" "${H[@]}" -X POST "$API/auth/login" -d '{"voen":"1402233581","password":"Xezer#Avto2026"}')" 200
+check "dealer 1 otp" "$(code -c "$J2" -b "$J2" "${H[@]}" -X POST "$API/auth/otp/verify" -d "{\"code\":\"$(otp)\"}")" 200
+check "queue on own reservation refused" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/queue/$C2")" 409
+check "queue on free car refused" "$(code -b "$J2" "${H[@]}" -X POST "$API/dealer/queue/$C3")" 409
+check "dealer 1 joins the queue" "$(code -b "$J2" "${H[@]}" -X POST "$API/dealer/queue/$C2")" 201
+grep -q '"position":1' "$D/out" && check "queue position 1" 1 1 || check "queue position 1" 0 1
+check "joining twice conflicts" "$(code -b "$J2" "${H[@]}" -X POST "$API/dealer/queue/$C2")" 409
+code -b "$J2" "$API/dealer/catalog" >/dev/null; python3 -c "import json;c=json.load(open('$D/out'));x=[x for t in c['tiers'] for x in t['cars'] if x.get('id')=='$C2'][0];assert x['queue']=={'length':1,'position':1} and c['queued']==1" && check "catalog shows queue position" 1 1 || check "catalog shows queue position" 0 1
+code -b "$A" "$API/admin/reservations?status=ACTIVE" >/dev/null; python3 -c "import json;r=[x for x in json.load(open('$D/out')) if x['id']=='$R2'][0];assert r['queue']==1 and r['overdue'] is False and 'escalatedAt' in r" && check "admin sees queue and SLA fields" 1 1 || check "admin sees queue and SLA fields" 0 1
+check "holder cancels" "$(code -b "$N" "${H[@]}" -X DELETE "$API/dealer/reservations/$R2")" 200
+sleep 0.5; code -b "$J2" "$API/dealer/catalog" >/dev/null; python3 -c "import json;c=json.load(open('$D/out'));assert any(r['carId']=='$C2' for r in c['reservations']['items']) and c['queued']==0" && check "car passed to queued dealer" 1 1 || check "car passed to queued dealer" 0 1
+code -b "$A" "$API/admin/reservations?status=ACTIVE" >/dev/null; python3 -c "import json;assert any(x['fromQueue'] for x in json.load(open('$D/out')))" && check "reservation marked as from queue" 1 1 || check "reservation marked as from queue" 0 1
+grep -q 'queue.promoted' "$LOG" || true
+
+# ---- automatic limit for risky dealers ----
+for i in 1 2; do
+  code -b "$N" "${H[@]}" -X POST "$API/dealer/reservations" -d "{\"carId\":\"$C3\"}" >/dev/null; RX=$(python3 -c "import json;print(json.load(open('$D/out'))['id'])")
+  code -b "$N" "${H[@]}" -X DELETE "$API/dealer/reservations/$RX" >/dev/null
+done
+code -b "$N" "$API/dealer/catalog" >/dev/null; python3 -c "import json;l=json.load(open('$D/out'))['limits'];assert l['restricted'] and l['max']==1 and l['hours']==24, l" && check "3 unsold reservations: limit 1 x 24h" 1 1 || check "3 unsold reservations: limit 1 x 24h" 0 1
+code -b "$N" "${H[@]}" -X POST "$API/dealer/reservations" -d "{\"carId\":\"$C3\"}" >/dev/null; python3 -c "import json,datetime as d;r=json.load(open('$D/out'));h=(d.datetime.fromisoformat(r['expiresAt'].replace('Z','+00:00'))-d.datetime.now(d.timezone.utc)).total_seconds()/3600;assert 23<h<=24, h" && check "restricted reservation lasts 24h" 1 1 || check "restricted reservation lasts 24h" 0 1
+RX=$(python3 -c "import json;print(json.load(open('$D/out'))['id'])")
+check "second reservation over reduced limit" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/reservations" -d "{\"carId\":\"$C1\"}")" 409
+code -b "$N" "${H[@]}" -X DELETE "$API/dealer/reservations/$RX" >/dev/null
+NID=$(curl -s -b "$A" "$API/admin/dealers" | python3 -c 'import json,sys;print([d["id"] for d in json.load(sys.stdin) if d["voen"]=="1234567890"][0])')
+code -b "$A" "$API/admin/dealers" >/dev/null; python3 -c "import json;d=[x for x in json.load(open('$D/out')) if x['voen']=='1234567890'][0];assert d['limits']['restricted']" && check "admin sees the reduced limit" 1 1 || check "admin sees the reduced limit" 0 1
+check "admin exempts dealer" "$(code -b "$A" "${H[@]}" -X PATCH "$API/admin/dealers/$NID" -d '{"riskExempt":true}')" 200
+code -b "$N" "$API/dealer/catalog" >/dev/null; python3 -c "import json;l=json.load(open('$D/out'))['limits'];assert not l['restricted'] and l['max']==2" && check "exemption restores the limit" 1 1 || check "exemption restores the limit" 0 1
+
+# ---- saved searches, new badges, own KPIs, escalation opt-in ----
+check "save searches" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/saved-searches" -d '{"list":[{"name":"Camry 90+","filters":{"brand":"Toyota","model":"Camry","sort":"price_asc","onlyNew":true}}]}')" 200
+code -b "$N" "$API/dealer/catalog" >/dev/null; python3 -c "import json;c=json.load(open('$D/out'));assert c['savedSearches'][0]['name']=='Camry 90+' and all('isNew' in x and 'priceDroppedSinceVisit' in x for t in c['tiers'] for x in t['cars'] if 'id' in x) and c['lastVisit']" && check "catalog has saved searches, badges, last visit" 1 1 || check "catalog has saved searches, badges, last visit" 0 1
+check "unknown filter rejected" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/saved-searches" -d '{"list":[{"name":"x","filters":{"promo3Price":1}}]}')" 400
+check "more than 10 saved searches rejected" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/saved-searches" -d "{\"list\":[$(for i in $(seq 11); do printf '{"name":"s%s","filters":{}},' $i; done | sed 's/,$//')]}")" 400
+check "own KPIs" "$(code -b "$N" "$API/dealer/stats")" 200
+python3 -c "import json;r=json.load(open('$D/out'));w=r['windows'];assert len(w)==2 and set(w[0]['me'])=={'sold','reservations','conversion','failed','avgAge'};t=json.dumps(r);assert 'dealerId' not in t and 'name' not in t" && check "KPIs are anonymous" 1 1 || check "KPIs are anonymous" 0 1
+check "KPIs need dealer session" "$(code "$API/dealer/stats")" 401
+AMID=$(curl -s -b "$A" "$API/admin/admins" | python3 -c 'import json,sys;print([a["id"] for a in json.load(sys.stdin) if a["email"]=="am.test@groupmotors.az"][0])')
+check "escalation e-mail opt-in" "$(code -b "$A" "${H[@]}" -X PATCH "$API/admin/admins/$AMID" -d '{"escalations":true}')" 200
 echo "passed $pass, failed $fail"; rm -rf "$D"; [ "$fail" = 0 ]

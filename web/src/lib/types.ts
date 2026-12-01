@@ -1,12 +1,16 @@
+import { t } from './i18n';
+
 export type TierId = 90 | 80 | 70 | 60;
 export interface Progress { open: Record<TierId, boolean>; counts: { from90: number; from80: number; from70: number }; highestOpen: TierId }
-export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoCredit?: string | null; favorite: boolean }
+export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoCredit?: string | null; favorite: boolean; isNew: boolean; priceDroppedSinceVisit: boolean; queue?: { length: number; position: number | null } }
 export interface LockedCar { brand: string; model: string; trim: string; year: number; color: string; age: number; locked: true; photoUrl: string | null }
 export interface TierBlock { id: TierId; minAge: number; maxAge: number | null; unlock: { count: number; fromAge: number } | null; open: boolean; cars: (OpenCar | LockedCar)[] }
 export interface Catalog {
   dealer: { id: string; name: string }; period: string; progress: Progress; monthSales: number;
   nextUnlock: { tier: TierId; fromAge: number; need: number; have: number; remaining: number } | null;
-  target: number | null; favorites: number; waitlist: number;
+  target: number | null; favorites: number; waitlist: number; queued: number; maxQueue: number; lastVisit: string | null;
+  limits: { max: number; hours: number; restricted: boolean; failed: number; conversion: number | null; windowDays: number };
+  savedSearches: SavedSearch[];
   reservations: { active: number; max: number; hours: number; items: { id: string; carId: string; model: string; expiresAt: string; extensionRequested: boolean; extended: boolean }[] };
   tiers: TierBlock[]; unreadAnnouncements: number;
 }
@@ -26,4 +30,9 @@ export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'AUDIT_VIEW', label: 'Audit jurnalına baxmaq', hint: 'Bütün giriş və əməliyyatlar' },
 ];
 export const TIER_LABEL: Record<TierId, string> = { 90: '90+ gün', 80: '80–89 gün', 70: '70–79 gün', 60: '60–69 gün' };
-export const unlockText = (u: { count: number; fromAge: number } | null) => (u ? `Bu ay ${u.fromAge}+ gündən ${u.count} maşın sat` : 'Bütün dilerlər üçün həmişə açıqdır');
+export const unlockText = (u: { count: number; fromAge: number } | null) => (u ? t('Bu ay {a}+ gündən {n} maşın sat', { a: u.fromAge, n: u.count }) : t('Bütün dilerlər üçün həmişə açıqdır'));
+/** Tier label in the dealer's language (the admin panel always gets Azerbaijani). */
+export const tierLabel = (id: TierId) => t(TIER_LABEL[id]);
+
+export interface Filters { q?: string; brand?: string; model?: string; yearFrom?: number; yearTo?: number; color?: string; priceMin?: number; priceMax?: number; discounted?: boolean; onlyNew?: boolean; onlyFav?: boolean; sort?: 'age' | 'price_asc' | 'price_desc' | 'discount' | 'newest' }
+export interface SavedSearch { name: string; filters: Filters }

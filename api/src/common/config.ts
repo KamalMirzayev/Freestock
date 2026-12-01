@@ -78,6 +78,15 @@ export const POLICY = {
   /** One-time extension an admin can grant. */
   extensionHours: 24,
   maxFavorites: 50,
+  /** Reservations not decided within this many hours go to the escalation contacts. */
+  approvalSlaHours: 8,
+  /** Risky dealers (see RISK in reports) over this many days get a tighter limit. */
+  riskWindowDays: 30,
+  riskMaxReservations: 1,
+  riskReservationHours: 24,
+  /** Backup queue: at most this many cars per dealer, and this many dealers per car. */
+  maxQueuePerDealer: 3,
+  maxQueuePerCar: 5,
   maxWaitlist: 20,
   importMaxBytes: 5 * 1024 * 1024,
 } as const;

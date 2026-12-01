@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FreeStockService } from './dealer/free-stock.service';
 import { needsSecondApproval } from './admin/admin.service';
 import { inSegment } from './admin/announcement.service';
 import { matchesWaitlist } from './dealer/dealer-alerts.service';
@@ -95,4 +96,19 @@ describe('daily summary e-mail', () => {
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
   });
+});
+
+describe('automatic limit for risky dealers', () => {
+  const svc = new FreeStockService(null as never, null as never, null as never, null as never, null as never);
+  const now = new Date('2026-12-01T12:00:00Z');
+  const r = (status: string, daysAgo: number) => {
+    const createdAt = new Date(now.getTime() - daysAgo * 86_400_000);
+    return { dealerId: 'd1', status, createdAt, decidedAt: status === 'ACTIVE' ? null : createdAt, expiresAt: new Date(createdAt.getTime() + 48 * 3_600_000) };
+  };
+  const tx = (rows: ReturnType<typeof r>[]) => ({ reservation: { findMany: async () => rows } }) as never;
+  const dealer = { id: 'd1', name: 'X', voen: '1', active: true, riskExempt: false };
+  const failing = [r('EXPIRED', 3), r('CANCELLED', 5), r('REJECTED', 9), r('APPROVED', 12)];
+  it('keeps 2 × 48h for a normal dealer', async () => expect(await svc.limitsFor(dealer, tx([r('APPROVED', 2), r('EXPIRED', 4)]), now)).toMatchObject({ max: 2, hours: 48, restricted: false }));
+  it('drops to 1 × 24h after 3 failures and conversion under 40%', async () => expect(await svc.limitsFor(dealer, tx(failing), now)).toMatchObject({ max: 1, hours: 24, restricted: true, risky: true, failed: 3 }));
+  it('an admin exemption keeps the normal limit', async () => expect(await svc.limitsFor({ ...dealer, riskExempt: true }, tx(failing), now)).toMatchObject({ max: 2, restricted: false, risky: true }));
 });

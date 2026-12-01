@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, takeNotice } from '../lib/api';
+import { LangSwitch, t, useLang } from '../lib/i18n';
 
 type Step = 'login' | 'otp' | 'setpw';
 interface ChallengeInfo { maskedPhone: string; otpExpiresIn: number; resendIn: number }
@@ -14,14 +15,15 @@ const RULES: [(v: string, voen: string) => boolean, string][] = [
 ];
 
 export function PasswordRules({ value, voen }: { value: string; voen: string }) {
-  return <ul className="pwl">{RULES.map(([f, t]) => <li key={t} className={f(value, voen) ? 'ok' : ''}>{t}</li>)}</ul>;
+  return <ul className="pwl">{RULES.map(([f, x]) => <li key={x} className={f(value, voen) ? 'ok' : ''}>{t(x)}</li>)}</ul>;
 }
 
 export default function DealerAuth({ initial = 'login' as Step }) {
   const nav = useNavigate();
+  useLang();
   const [step, setStep] = useState<Step>(initial);
   const [voen, setVoen] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(takeNotice);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<ChallengeInfo | null>(null);
   const [deadline, setDeadline] = useState(0);
@@ -62,7 +64,7 @@ export default function DealerAuth({ initial = 'login' as Step }) {
   const setPassword = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    if (f.get('pw') !== f.get('pw2')) { setErr('Parollar eyni deyil'); return; }
+    if (f.get('pw') !== f.get('pw2')) { setErr(t('Parollar eyni deyil')); return; }
     run(async () => { await api.post('/auth/password', { newPassword: f.get('pw') }); nav('/', { replace: true }); });
   };
 
@@ -73,41 +75,42 @@ export default function DealerAuth({ initial = 'login' as Step }) {
   return (
     <div className="auth pad">
       <div className="acard">
+        <LangSwitch />
         <div className="steps3" aria-hidden="true">{[1, 2, 3].map((i) => <i key={i} className={i <= n ? 'on' : ''} />)}</div>
         {step === 'login' && <>
-          <h1>Diler girişi</h1>
-          <p className="hint" style={{ fontSize: 15 }}>Group Motors free stock portalı</p>
+          <h1>{t('Diler girişi')}</h1>
+          <p className="hint" style={{ fontSize: 15 }}>{t('Group Motors free stock portalı')}</p>
           {err && <div className="err" role="alert">{err}</div>}
           <form onSubmit={login} style={{ display: 'grid', gap: 12 }}>
-            <label>VÖEN<input name="voen" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" required autoComplete="username" placeholder="10 rəqəm" defaultValue={voen} /></label>
-            <label>Parol<input name="password" type="password" required autoComplete="current-password" /></label>
-            <button className="btn" disabled={busy}>{busy ? 'Yoxlanılır…' : 'Davam et'}</button>
+            <label>{t('VÖEN')}<input name="voen" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" required autoComplete="username" placeholder={t('10 rəqəm')} defaultValue={voen} /></label>
+            <label>{t('Parol')}<input name="password" type="password" required autoComplete="current-password" /></label>
+            <button className="btn" disabled={busy}>{busy ? t('Yoxlanılır…') : t('Davam et')}</button>
           </form>
-          <p className="hint">Parolu unutmusunuz? Account menecerinizə müraciət edin, o sizə yeni birdəfəlik parol verəcək.</p>
+          <p className="hint">{t('Parolu unutmusunuz? Account menecerinizə müraciət edin, o sizə yeni birdəfəlik parol verəcək.')}</p>
         </>}
         {step === 'otp' && info && <>
-          <h1>SMS təsdiqi</h1>
-          <p className="hint" style={{ fontSize: 15 }}>6 rəqəmli kod <b style={{ color: 'var(--ink)', whiteSpace: 'nowrap' }}>{info.maskedPhone}</b> nömrəsinə göndərildi.</p>
+          <h1>{t('SMS təsdiqi')}</h1>
+          <p className="hint" style={{ fontSize: 15 }}>{t('6 rəqəmli kod bu nömrəyə göndərildi:')} <b style={{ color: 'var(--ink)', whiteSpace: 'nowrap' }}>{info.maskedPhone}</b></p>
           {err && <div className="err" role="alert">{err}</div>}
           <form onSubmit={verify} style={{ display: 'grid', gap: 12 }}>
-            <input className="otp" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required aria-label="SMS kodu" autoFocus />
+            <input className="otp" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required aria-label={t('SMS kodu')} autoFocus />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--mute)', gap: 8, flexWrap: 'wrap' }}>
-              <span>{secs > 0 ? `Kod ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} ərzində etibarlıdır` : 'Kodun vaxtı bitib'}</span>
-              <button type="button" className="linkb" onClick={resend} disabled={wait > 0 || busy}>{wait > 0 ? `Yenidən göndər (${wait} san)` : 'Yenidən göndər'}</button>
+              <span>{secs > 0 ? t('Kod {t} ərzində etibarlıdır', { t: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` }) : t('Kodun vaxtı bitib')}</span>
+              <button type="button" className="linkb" onClick={resend} disabled={wait > 0 || busy}>{wait > 0 ? t('Yenidən göndər ({n} san)', { n: wait }) : t('Yenidən göndər')}</button>
             </div>
-            <button className="btn" disabled={busy}>Təsdiqlə</button>
+            <button className="btn" disabled={busy}>{t('Təsdiqlə')}</button>
           </form>
-          <button type="button" className="linkb" onClick={() => { setStep('login'); setErr(''); }}>Geri</button>
+          <button type="button" className="linkb" onClick={() => { setStep('login'); setErr(''); }}>{t('Geri')}</button>
         </>}
         {step === 'setpw' && <>
-          <h1>Yeni parol təyin edin</h1>
-          <p className="hint" style={{ fontSize: 15 }}>Bu ilk girişinizdir. Birdəfəlik parol artıq etibarsızdır, öz parolunuzu yaradın.</p>
+          <h1>{t('Yeni parol təyin edin')}</h1>
+          <p className="hint" style={{ fontSize: 15 }}>{t('Bu ilk girişinizdir. Birdəfəlik parol artıq etibarsızdır, öz parolunuzu yaradın.')}</p>
           {err && <div className="err" role="alert">{err}</div>}
           <form onSubmit={setPassword} style={{ display: 'grid', gap: 12 }}>
-            <label>Yeni parol<input name="pw" type="password" required autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+            <label>{t('Yeni parol')}<input name="pw" type="password" required autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
             <PasswordRules value={pw} voen={voen} />
-            <label>Parolu təkrarlayın<input name="pw2" type="password" required autoComplete="new-password" /></label>
-            <button className="btn" disabled={busy}>Parolu saxla və daxil ol</button>
+            <label>{t('Parolu təkrarlayın')}<input name="pw2" type="password" required autoComplete="new-password" /></label>
+            <button className="btn" disabled={busy}>{t('Parolu saxla və daxil ol')}</button>
           </form>
         </>}
       </div>

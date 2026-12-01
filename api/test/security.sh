@@ -59,6 +59,8 @@ check "dealer cookie on admin API" "$(code -b "$X" "$API/admin/dealers")" 401
 check "admin cookie on dealer API" "$(code -b "$A" "$API/dealer/catalog")" 401
 check "mass assignment ignored (dealer PATCH passwordHash)" "$(code -b "$A" "${H[@]}" -X PATCH "$API/admin/dealers/$(curl -s -b "$A" "$API/admin/dealers" | python3 -c "import json,sys;print(json.load(sys.stdin)[0]['id'])")" -d '{"passwordHash":"x","failedLogins":0}')" 200
 check "dealer still logs in after mass-assignment attempt" "$(login "$D/x3" 1402233581 'Xezer#Avto2026')" 200
+check "earlier session closed by the new sign-in (one session per user)" "$(code -b "$X" "$API/dealer/catalog")" 401
+X="$D/x3"
 code -b "$X" -c "$X" "${H[@]}" -X DELETE "$API/dealer/reservations/$RID" >/dev/null
 
 echo "== Admin network allow-list (as seen through nginx)"

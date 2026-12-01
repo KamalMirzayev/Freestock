@@ -68,6 +68,8 @@ model AdminUser {
   digestSeenOn String?
   /** Receives the stock-ageing summary by e-mail every morning at 09:00 Baku. */
   digestEmail  Boolean @default(false)
+  /** Receives reservations that were not decided within the approval SLA. */
+  escalations  Boolean @default(false)
   createdAt DateTime  @default(now())
 
   dealers   Dealer[]
@@ -95,6 +97,13 @@ model Dealer {
   lockedUntil        DateTime?
   /** Monthly sales target set by Group Motors; null = no target. */
   monthlyTarget      Int?
+  /** Exempt from the automatic risky-dealer limit (decided by an admin). */
+  riskExempt         Boolean   @default(false)
+  /** Previous and latest full sign-in: cars and price drops since the previous one are marked "new". */
+  lastLoginAt        DateTime?
+  prevLoginAt        DateTime?
+  /** Saved catalogue filters: [{ name, filters }]. */
+  savedSearches      Json      @default("[]")
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -105,6 +114,7 @@ model Dealer {
   announcements AnnouncementRecipient[]
   favorites     Favorite[]
   waitlist      WaitlistEntry[]
+  queue         QueueEntry[]
 }
 
 model Car {
@@ -138,6 +148,7 @@ model Car {
   announcements AnnouncementCar[]
   favorites     Favorite[]
   priceRequests PriceRequest[]
+  queue         QueueEntry[]
 
   @@index([status, arrivalDate])
 }
@@ -162,6 +173,10 @@ model Reservation {
   extensionRequestedAt DateTime?
   /** Extension granted by an admin (at most once). */
   extendedAt   DateTime?
+  /** Sent to the escalation contacts after the approval SLA passed. */
+  escalatedAt  DateTime?
+  /** Created automatically from the backup queue. */
+  fromQueue    Boolean   @default(false)
 
   sale Sale?
 
@@ -199,6 +214,8 @@ model Session {
   lastSeenAt DateTime     @default(now())
   expiresAt  DateTime
   revokedAt  DateTime?
+  /** REPLACED when the same user signed in elsewhere (one active session per user). */
+  revokeReason String?
   ip         String?
   userAgent  String?
 }
@@ -411,4 +428,17 @@ model ApiKey {
   createdAt   DateTime  @default(now())
   lastUsedAt  DateTime?
   revokedAt   DateTime?
+}
+
+/// Backup reservation: when the current reservation ends, the car passes to the first dealer in line.
+model QueueEntry {
+  id        String   @id @default(uuid())
+  carId     String
+  car       Car      @relation(fields: [carId], references: [id], onDelete: Cascade)
+  dealerId  String
+  dealer    Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([carId, dealerId])
+  @@index([carId, createdAt])
 }

@@ -208,3 +208,40 @@ table.cmp td.best{color:var(--acc);font-weight:600}
   .offer{border:0;padding:0;max-width:none}
   @page{size:A4;margin:14mm}
 }
+/* filters, badges, stats */
+.filterbox{display:grid;gap:8px;margin-bottom:18px}
+.filterbox .tools{margin:0}
+.tools.more{align-items:end;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.tools.more label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.tools.more label>span{display:flex;gap:6px}
+.tools.more label>span input{width:110px;flex:0 0 auto}
+.tools.more .checks{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.saved{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:30px}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:9999px;background:var(--card);font-size:13px}
+.chip button{border:0;background:none;color:inherit;padding:4px 6px 4px 12px}
+.chip button+button{padding:4px 10px 4px 2px;color:var(--mute)}
+.chip.on{border-color:var(--acc);color:var(--accInk)}
+.savef{display:flex;gap:6px;align-items:center}
+.savef input{width:200px}
+.tag.new{background:var(--okBg);color:var(--ok)}
+.newsbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:var(--okBg);color:var(--ink);margin-bottom:14px}
+.statgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.statcard{border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;background:var(--card)}
+.statcard h3{margin:0;font-size:16px}
+.statbig{margin:0;font-size:14px;color:var(--mute)}.statbig b{font-size:22px;color:var(--ink)}
+td.up b{color:var(--ok)} td.down b{color:var(--accInk)}
+@media (max-width:640px){.tools.more label>span input{width:96px}.savef input{width:150px}}
+.langs{display:inline-flex;border:1px solid var(--line);border-radius:9999px;overflow:hidden;background:var(--card)}
+.langs button{border:0;background:none;color:var(--mute);font-size:12px;font-weight:600;padding:5px 9px;cursor:pointer}
+.langs button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.acard>.langs{justify-self:end;width:max-content;margin-left:auto}
+@media print{.langs{display:none}}
+.slot{display:flex;flex-wrap:wrap;gap:4px}
+.slot .tag{white-space:normal}
+.tools.more .checks label.chkx{display:flex;flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:14px}
+.tools.more .checks input{flex:0 0 auto;width:auto}
+.tools.more .checks label.chkx{white-space:nowrap}
+.statcard table.cmp{min-width:0;width:100%;table-layout:fixed}
+.statcard table.cmp td:first-child,.statcard table.cmp th:first-child{width:55%}
+.statcard table.cmp th{min-width:0}
+@media (max-width:640px){.filterbox .tools:not(.more) .sel{flex:1 1 100%}}

@@ -85,6 +85,10 @@ Admin paneli `ADMIN_BOOTSTRAP_CIDRS` və paneldəki IP ağ siyahısından açıl
 
 Serverin qarşısında başqa proxy/load balancer varsa, Nginx-də `set_real_ip_from` ilə yalnız o proxy-yə etibar edilməlidir.
 
+### Tək sessiya
+
+Hər diler və admin hesabında eyni anda bir aktiv sessiya olur: yeni giriş köhnəsini bağlayır. Bir neçə əməkdaş eyni diler hesabından istifadə edirsə, onlar bir-birini çıxaracaq; belə dilerlərə ayrıca hesab yox, bir məsul şəxs təyin edin. Bağlanan sessiyalar audit jurnalında görünür.
+
 ## 7. Yeniləmə və backup
 
 ```bash

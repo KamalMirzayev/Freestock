@@ -19,3 +19,14 @@
 - Diler: seçilmişlər (qiymət düşəndə SMS), müştəri üçün çap/PDF təklif (yalnız satış qiyməti, promo qiymətlər yox), növbəti bölmə və aylıq hədəf kartı, rezerv bitməyə 6 saat qalanda SMS, bir dəfəlik 24 saat uzatma (admin təsdiqi ilə), 3 maşına qədər müqayisə, gözləmə siyahısı (model free stock-a düşəndə SMS), satış/rezerv tarixçəsi Excel ilə.
 - Admin: yeni rezerv və uzatma sorğusu account menecerə e-poçt/Teams ilə, import tarixçəsi və son yükləməni 7 gün ərzində geri qaytarma (super admin), Promo 2 maya dəyərindən aşağı düşəndə ikinci admin təsdiqi (PRICE_APPROVE, öz sorğusunu təsdiq edə bilməz), diler reytinqi və aylıq hədəf, seqment üzrə elan/SMS, 09:00 e-poçt xülasəsi, 1C/ERP üçün API açarı ilə stok API-si.
 - Qəbul edilmədi: telefona quraşdırma (PWA), köhnə stok üçün avtomatik endirim təklifi.
+
+## Əlavə qərarlar (01.12.2026, axşam)
+
+- Tək sessiya: hər istifadəçinin (diler və admin) eyni anda yalnız bir aktiv sessiyası olur. Yeni giriş köhnə sessiyanı dərhal bağlayır, köhnə cihazda "Hesabınıza başqa cihazdan daxil olundu" bildirişi çıxır.
+- Diler kataloqu: marka, model, il, rəng, diler qiyməti, endirimli, yeni, seçilmişlər üzrə filtr; 5 sıralama; 10-a qədər saxlanmış axtarış (diler hesabında saxlanır, hər cihazda görünür).
+- "Yeni" və "Qiymət düşdü" nişanları və son girişdən bəri xülasə (əvvəlki girişin vaxtına görə).
+- Diler panelində AZ / RU / EN dil seçimi (giriş, kataloq, təklif, server mesajları). Admin paneli azərbaycanca qalır. SMS-lər azərbaycanca.
+- Ehtiyat növbə: başqa dilerin rezervindəki maşına növbəyə yazılmaq (bir maşına 5, bir dilerə 3 növbə). Rezerv ləğv edilsə, vaxtı bitsə və ya rədd olunsa, maşın növbədəki ilk uyğun dilerə avtomatik rezerv olunur, SMS gedir. Satış təsdiqlənəndə növbə silinir.
+- Riskli diler limiti: son 30 gündə 3+ rezerv satışsız bitib və çevrilmə 40%-dən aşağıdırsa, limit avtomatik 1 rezerv × 24 saata enir, nəticə yaxşılaşanda özü bərpa olunur. Admin dileri istisna edə bilər.
+- Diler göstəriciləri: bu ay və son 90 gün üzrə öz rəqəmləri anonim ortalama ilə (digər dilerlərin adı və rəqəmi göstərilmir).
+- Təsdiq SLA: rezerv 8 saatdan çox təsdiqsiz qalırsa, "Gecikən təsdiqlər" seçilmiş rəhbər adminlərə e-poçt və Teams bildirişi gedir, adminə "Gecikir" nişanı çıxır.

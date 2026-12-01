@@ -6,6 +6,8 @@ import { clientIp, COOKIES } from '../common/http';
 import { AdminNetworkService } from '../admin/admin-network.service';
 import { LoadedSession, SessionService } from './session.service';
 
+export const SIGNED_IN_ELSEWHERE = 'Hesabınıza başqa cihazdan daxil olundu, bu sessiya bağlandı. Eyni anda yalnız bir aktiv sessiya ola bilər.';
+
 type AuthedRequest = Request & { session?: LoadedSession };
 
 /**
@@ -33,6 +35,7 @@ export class DealerGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const s = await this.sessions.validate(req.cookies?.[COOKIES.session], 'DEALER');
+    if (!s && (await this.sessions.replaced(req.cookies?.[COOKIES.session]))) throw new UnauthorizedException(SIGNED_IN_ELSEWHERE);
     if (!s || s.scope !== 'FULL') throw new UnauthorizedException('Sessiya bitib, yenidən daxil olun');
     req.session = s;
     return true;
@@ -46,6 +49,7 @@ export class DealerAnyScopeGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const s = await this.sessions.validate(req.cookies?.[COOKIES.session], 'DEALER');
+    if (!s && (await this.sessions.replaced(req.cookies?.[COOKIES.session]))) throw new UnauthorizedException(SIGNED_IN_ELSEWHERE);
     if (!s) throw new UnauthorizedException('Sessiya bitib, yenidən daxil olun');
     req.session = s;
     return true;
@@ -72,6 +76,7 @@ export class AdminGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const s = await this.sessions.validate(req.cookies?.[COOKIES.admin], 'ADMIN');
+    if (!s && (await this.sessions.replaced(req.cookies?.[COOKIES.admin]))) throw new UnauthorizedException(SIGNED_IN_ELSEWHERE);
     if (!s) throw new UnauthorizedException('Sessiya bitib, yenidən daxil olun');
     const perm = this.reflector.getAllAndOverride<Permission | undefined>('permission', [ctx.getHandler(), ctx.getClass()]);
     if (perm && !hasPermission(s.admin!, perm)) throw new ForbiddenException('Bu əməliyyat üçün icazəniz yoxdur');
