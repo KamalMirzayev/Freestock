@@ -4,7 +4,7 @@ import { Brand, Modal, Spinner, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
 import { AdminMe, Permission, PERMISSIONS, TIER_LABEL, TierId, unlockText } from '../lib/types';
 
-type Tab = 'res' | 'dealers' | 'stock' | 'news' | 'users' | 'network' | 'audit' | 'rules';
+type Tab = 'res' | 'dealers' | 'stock' | 'photos' | 'news' | 'users' | 'network' | 'audit' | 'rules';
 const can = (me: AdminMe, p: Permission) => me.role === 'SUPER_ADMIN' || me.permissions.includes(p);
 
 /** Loads data and re-loads on demand; redirects to login when the admin session ends. */
@@ -38,6 +38,7 @@ export default function Admin({ me }: { me: AdminMe }) {
     ['res', <>Rezerv sorğuları{pending?.length ? <span className="badge">{pending.length}</span> : null}</>, true],
     ['dealers', 'Dilerlər', true],
     ['stock', 'Stok', true],
+    ['photos', 'Model şəkilləri', true],
     ['news', 'Elanlar', true],
     ['users', 'İstifadəçilər', true],
     ['network', 'IP ağ siyahısı', true],
@@ -63,6 +64,7 @@ export default function Admin({ me }: { me: AdminMe }) {
         {tab === 'res' && <Reservations me={me} onChange={reloadPending} />}
         {tab === 'dealers' && <Dealers me={me} />}
         {tab === 'stock' && <Stock me={me} />}
+        {tab === 'photos' && <Photos me={me} />}
         {tab === 'news' && <News me={me} />}
         {tab === 'users' && <Users me={me} />}
         {tab === 'network' && <Network me={me} />}
@@ -318,6 +320,49 @@ function Stock({ me }: { me: AdminMe }) {
   );
 }
 
+// ---------------- Model photos ----------------
+interface PhotoRow { brand: string; model: string; year: number; fallback: boolean; cars: number; photoId: string | null; url: string | null; updatedAt: string | null; updatedBy: string | null }
+
+function Photos({ me }: { me: AdminMe }) {
+  const [list, reload] = useData<PhotoRow[]>('/admin/photos');
+  const [busy, setBusy] = useState<string | null>(null);
+  const toast = useToast();
+  const act = useAction();
+  const edit = can(me, 'STOCK_IMPORT');
+  const upload = async (r: PhotoRow, file: File) => {
+    if (file.size > 8 * 1024 * 1024) return toast('Şəkil 8 MB-dan böyük olmamalıdır');
+    const f = new FormData(); f.append('brand', r.brand); f.append('model', r.model); f.append('year', String(r.year)); f.append('file', file);
+    setBusy(`${r.brand}|${r.model}|${r.year}`);
+    try { await api.upload('/admin/photos', f); toast(`${r.brand} ${r.model} ${r.year}: şəkil yeniləndi`); reload(); } catch (e) { toast((e as Error).message); } finally { setBusy(null); }
+  };
+  const missing = list?.filter((r) => !r.photoId && r.cars > 0).length ?? 0;
+  return (
+    <>
+      <div className="hd"><h2>Model şəkilləri</h2></div>
+      <p className="hint" style={{ marginBottom: 16 }}>Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP, 8 MB-a qədər; ən yaxşı nəticə üçün açıq fonda, yandan çəkilmiş, üfüqi (16:10) foto. Şəkil avtomatik optimallaşdırılır və metadata (GPS və s.) silinir.{missing ? <> <b style={{ color: 'var(--red)' }}>{missing} model-ildə öz şəkli yoxdur.</b></> : null}</p>
+      {!list ? <Spinner /> : !list.length ? <div className="empty">Stokda model yoxdur</div> : (
+        <div className="grid">{list.map((r) => {
+          const k = `${r.brand}|${r.model}|${r.year}`;
+          return (
+            <article key={k} className="car" style={{ gap: 8 }}>
+              <div className={`pic${r.url ? ' photo' : ''}`} style={{ aspectRatio: '16/10', height: 'auto' }}>{r.url ? <img src={r.url} alt={`${r.brand} ${r.model}`} loading="lazy" /> : <div className="nophoto"><span>Şəkil yoxdur</span></div>}</div>
+              <h3>{r.brand} {r.model} · {r.year}</h3>
+              {r.fallback && <span className="tag res" style={{ justifySelf: 'start' }}>Başqa ilin şəkli göstərilir</span>}
+              <div className="meta">{r.cars ? `Stokda ${r.cars} maşın` : 'Hazırda stokda yoxdur'}{r.updatedAt ? ` · ${d(r.updatedAt)}, ${r.updatedBy}` : ''}</div>
+              {edit && <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
+                <label className={`btn sm${r.photoId ? ' ghost' : ''}`} style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}>{busy === k ? 'Yüklənir…' : r.photoId ? 'Dəyiş' : `${r.year} şəkli yüklə`}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(r, f); }} />
+                </label>
+                {r.photoId && <button className="btn sm danger" onClick={() => act(() => api.del(`/admin/photos/${r.photoId}`), 'Şəkil silindi').then(reload)}>Sil</button>}
+              </div>}
+            </article>
+          );
+        })}</div>
+      )}
+    </>
+  );
+}
+
 // ---------------- Announcements ----------------
 interface NewsRow { id: string; title: string; body: string; toAll: boolean; sms: boolean; createdBy: string; createdAt: string; cars: { brand: string; model: string; vin: string }[]; recipients: number; read: number }
 
@@ -458,7 +503,7 @@ const ACTIONS: Record<string, string> = {
   'reservation.created': 'Rezerv edildi', 'reservation.cancelled': 'Rezerv ləğv edildi', 'reservation.expired': 'Rezervin vaxtı bitdi', 'reservation.rejected': 'Rezerv rədd edildi', 'sale.approved': 'Satış təsdiqləndi',
   'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
   'admin.login.success': 'Admin girişi', 'admin.login.dev': 'Admin test girişi', 'admin.login.denied': 'Admin girişi rədd edildi', 'admin.created': 'İstifadəçi yaradıldı', 'admin.updated': 'İstifadəçi dəyişdi',
-  'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'announcement.sent': 'Elan göndərildi',
+  'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'photo.uploaded': 'Model şəkli yükləndi', 'photo.removed': 'Model şəkli silindi', 'announcement.sent': 'Elan göndərildi',
 };
 function Audit() {
   const [list] = useData<{ id: string; at: string; actorLabel: string; action: string; ip: string | null; details: Record<string, unknown> | null }[]>('/admin/audit?limit=300');

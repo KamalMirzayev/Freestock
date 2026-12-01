@@ -17,19 +17,15 @@ export const SnowIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2" /></svg>
 );
 
-const PAINT: Record<string, string> = { 'Ağ': '#f3f4f4', 'Boz': '#8a8f94', 'Qara': '#262626', 'Gümüşü': '#c4c8cc', 'Qırmızı': '#c8282d', 'Mavi': '#2f5c9a', 'Yaşıl': '#3f6b4f', 'Bej': '#d6c6a5' };
-export function CarArt({ color }: { color: string }) {
-  const f = PAINT[color] ?? '#9aa0a6';
+/** Real model photo; a neutral branded placeholder until one is uploaded. */
+export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: string | null } }) {
+  const [err, setErr] = useState(false);
   return (
-    <svg viewBox="0 0 200 70" aria-hidden="true">
-      <ellipse cx="100" cy="64" rx="92" ry="4" fill="#000" opacity=".12" />
-      <path d="M8 52 L9 38 Q11 31 24 29 L54 25 L74 11 Q79 8 87 8 L140 8 Q149 8 155 14 L171 28 Q187 30 191 38 L193 52 Z" fill={f} stroke="rgba(0,0,0,.18)" />
-      <path d="M80 13 L136 13 Q142 13 146 18 L156 27 L66 27 Z" fill="#1e1e1e" opacity=".55" />
-      <path d="M108 13 L110 27" stroke={f} strokeWidth="3" />
-      <path d="M10 42 L192 42" stroke="rgba(0,0,0,.12)" />
-      {[50, 155].map((x) => <g key={x}><circle cx={x} cy="53" r="12" fill="#1e1e1e" /><circle cx={x} cy="53" r="5" fill="#9a9a9a" /></g>)}
-      <rect x="183" y="33" width="8" height="4" rx="2" fill="#F24141" opacity=".8" />
-    </svg>
+    <div className={`pic${c.photoUrl && !err ? ' photo' : ''}`}>
+      {c.photoUrl && !err
+        ? <img src={c.photoUrl} alt={`${c.brand} ${c.model}`} loading="lazy" decoding="async" onError={() => setErr(true)} />
+        : <div className="nophoto"><Emblem /><span>{c.brand}</span></div>}
+    </div>
   );
 }
 

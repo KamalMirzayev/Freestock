@@ -4,6 +4,7 @@ import { Car, Dealer, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { POLICY } from '../common/config';
 import { ageInDays, arrivalCutoff, periodOf } from '../common/time';
+import { PhotoService } from '../photos/photo.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeProgress, MIN_FREE_STOCK_AGE, TIERS, tierForAge } from '../tiers/tiers';
 
@@ -12,7 +13,7 @@ type Tx = Prisma.TransactionClient;
 @Injectable()
 export class FreeStockService {
   private readonly log = new Logger('FreeStock');
-  constructor(private readonly db: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly db: PrismaService, private readonly audit: AuditService, private readonly photos: PhotoService) {}
 
   async progressFor(dealerId: string, tx: Tx = this.db, now = new Date()) {
     const sales = await tx.sale.findMany({ where: { dealerId, period: periodOf(now) }, select: { ageAtSale: true } });
@@ -25,7 +26,7 @@ export class FreeStockService {
 
   async catalog(dealer: Dealer) {
     const now = new Date();
-    const [progress, cars, mine, monthSales, unreadAnnouncements] = await Promise.all([
+    const [progress, cars, mine, monthSales, unreadAnnouncements, photoFor] = await Promise.all([
       this.progressFor(dealer.id),
       this.db.car.findMany({
         where: { status: { in: ['AVAILABLE', 'RESERVED'] }, arrivalDate: { lte: arrivalCutoff(MIN_FREE_STOCK_AGE, now) } },
@@ -35,6 +36,7 @@ export class FreeStockService {
       this.activeReservations(dealer.id),
       this.db.sale.count({ where: { dealerId: dealer.id, period: periodOf(now) } }),
       this.db.announcementRecipient.count({ where: { dealerId: dealer.id, readAt: null } }),
+      this.photos.resolver(),
     ]);
     const tiers = TIERS.map((t) => ({ id: t.id, minAge: t.minAge, maxAge: t.maxAge, unlock: t.unlock, open: progress.open[t.id], cars: [] as unknown[] }));
     for (const c of cars) {
@@ -44,13 +46,13 @@ export class FreeStockService {
       const bucket = tiers.find((t) => t.id === tier.id)!;
       if (!bucket.open) {
         // Locked tiers: no id, VIN or price leaves the server.
-        bucket.cars.push({ brand: c.brand, model: c.model, year: c.year, color: c.color, age, locked: true });
+        bucket.cars.push({ brand: c.brand, model: c.model, year: c.year, color: c.color, age, locked: true, photoUrl: photoFor(c.brand, c.model, c.year) });
         continue;
       }
       const res = c.reservations[0];
       bucket.cars.push({
         id: c.id, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
-        vinTail: c.vin.slice(-6), age,
+        vinTail: c.vin.slice(-6), age, photoUrl: photoFor(c.brand, c.model, c.year),
         price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price),
         previousPromo2Price: c.previousPrice ? Number(c.previousPrice) : null,
         status: c.status === 'RESERVED' ? (res?.dealerId === dealer.id ? 'RESERVED_BY_ME' : 'RESERVED') : 'AVAILABLE',

@@ -45,6 +45,10 @@ section.tier{margin-top:36px}
 .car h3{font-size:18px}
 .pic{height:96px;margin:2px -4px 4px;border-radius:10px;background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 40%,var(--card)));display:grid;place-items:end center;overflow:hidden}
 .pic svg{width:84%;height:auto;margin-bottom:6px}
+.pic.photo,.pic:has(.nophoto){height:auto;aspect-ratio:16/10;place-items:center;background:#eef1f0}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.nophoto{display:grid;justify-items:center;gap:6px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.nophoto svg{width:34px;margin:0;opacity:.25;filter:grayscale(1)}
 .slot{min-height:24px}
 .car .meta{font-size:13px;color:var(--mute)}
 .car .row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:10px}

@@ -3,6 +3,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminController } from './admin/admin.controller';
+import { PhotoController } from './photos/photo.controller';
+import { PhotoService } from './photos/photo.service';
 import { AdminNetworkService } from './admin/admin-network.service';
 import { AdminService } from './admin/admin.service';
 import { AnnouncementService } from './admin/announcement.service';
@@ -30,8 +32,9 @@ class HealthController {
 
 @Module({
   imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }])],
-  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController],
+  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController],
   providers: [
+    PhotoService,
     PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService, AnnouncementService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },

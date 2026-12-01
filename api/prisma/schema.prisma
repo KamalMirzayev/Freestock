@@ -266,3 +266,19 @@ model AnnouncementRecipient {
   @@id([announcementId, dealerId])
   @@index([dealerId, readAt])
 }
+
+/// One real photo per brand + model + production year. Cars without an exact-year photo use the nearest year of the same model.
+model ModelPhoto {
+  id        String   @id @default(uuid())
+  brandKey  String
+  modelKey  String
+  brand     String
+  model     String
+  year      Int
+  data      Bytes
+  bytes     Int
+  updatedAt DateTime @updatedAt
+  updatedBy String
+
+  @@unique([brandKey, modelKey, year])
+}

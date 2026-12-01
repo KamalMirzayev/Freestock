@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Brand, CarArt, LockIcon, Modal, SnowIcon, Spinner, useTick, useToast } from '../components/ui';
+import { Brand, CarPhoto, LockIcon, Modal, SnowIcon, Spinner, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, left, money, periodLabel } from '../lib/api';
 import { Catalog, LockedCar, OpenCar, TIER_LABEL, TierBlock, unlockText } from '../lib/types';
 import { PasswordRules } from './DealerAuth';
@@ -159,7 +159,7 @@ function Card({ c, full, busy, onReserve }: { c: OpenCar; full: boolean; busy: b
   return (
     <article className="car">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="meta">{c.brand} · {c.year}</span><span className="age">{c.age} gün</span></div>
-      <div className="pic"><CarArt color={c.color} /></div>
+      <CarPhoto c={c} />
       <h3>{c.model}</h3>
       <div className="meta">{c.color} · {c.mileageKm} km · VIN …{c.vinTail}</div>
       <div className="slot">
@@ -191,7 +191,7 @@ function Frozen({ c, t }: { c: LockedCar; t: TierBlock }) {
   return (
     <article className="car frozen" aria-label={`Kilidli: ${c.brand} ${c.model}`}>
       <div style={{ display: 'flex', justifyContent: 'space-between' }}><span className="meta">{c.brand} · {c.year}</span><span className="age">{c.age} gün</span></div>
-      <div className="pic"><CarArt color={c.color} /></div>
+      <CarPhoto c={c} />
       <h3>{c.model}</h3>
       <div className="meta">{c.color}</div>
       <div className="slot" />

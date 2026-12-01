@@ -10,6 +10,7 @@ import { periodOf } from '../common/time';
 import { StockImportService } from '../stock/stock-import.service';
 import { AdminNetworkService } from './admin-network.service';
 import { AnnouncementService } from './announcement.service';
+import { PHOTO_MAX_BYTES, PhotoService } from '../photos/photo.service';
 import { AdminService } from './admin.service';
 
 const phone = z.string().trim().regex(/^\+?994\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Telefon +994 XX XXX XX XX formatında olmalıdır');
@@ -31,7 +32,7 @@ const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active:
 @Controller('admin')
 @UseGuards(InternalNetworkGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService) {}
+  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService) {}
 
   @Get('reservations')
   reservations(@CurrentSession() s: LoadedSession, @Query('status') status = 'ACTIVE') {
@@ -131,6 +132,24 @@ export class AdminController {
     const m = parse(z.enum(['FULL', 'DAILY']), mode ?? 'DAILY');
     if (m === 'FULL' && s.admin!.role !== 'SUPER_ADMIN') throw new ForbiddenException('Tam yükləməni yalnız super admin edə bilər');
     return this.importer.import(s.admin!, file.originalname, file.buffer, m, clientIp(req));
+  }
+
+  @Get('photos')
+  photoList() { return this.photos.list(); }
+
+  @Post('photos')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PHOTO_MAX_BYTES, files: 1 } }))
+  @RequirePermission('STOCK_IMPORT')
+  async photoUpload(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    if (!file) throw new BadRequestException('Şəkil seçilməyib');
+    const { brand, model, year } = parse(z.object({ brand: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(80), year: z.coerce.number().int().min(2000).max(2100) }), body);
+    return this.photos.upsert(s.admin!, brand, model, year, file.buffer, clientIp(req));
+  }
+
+  @Delete('photos/:id')
+  @RequirePermission('STOCK_IMPORT')
+  photoRemove(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.photos.remove(s.admin!, id, clientIp(req));
   }
 
   @Get('network')
