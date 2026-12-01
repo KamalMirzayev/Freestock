@@ -87,7 +87,9 @@ export class PhotoAutoService {
 
   /** Downloads, removes the background (if the service is configured) and composes a uniform 16:10 card image. */
   async render(url: string): Promise<Uint8Array<ArrayBuffer>> {
-    const res = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30_000) });
+    // Only download from Wikimedia's image host, whatever the search response says.
+    if (new URL(url).protocol !== 'https:' || new URL(url).hostname !== 'upload.wikimedia.org') throw new Error('unexpected image host');
+    const res = await fetch(url, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`download ${res.status}`);
     const len = Number(res.headers.get('content-length') ?? 0);
     if (len > 15 * 1024 * 1024) throw new Error('too large');

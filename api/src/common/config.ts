@@ -24,7 +24,7 @@ const schema = z.object({
    * Networks that can always reach the admin panel (comma-separated CIDRs), in addition to the
    * allow-list super admins manage in the panel. Keeps a way in if the panel list is misconfigured.
    */
-  ADMIN_BOOTSTRAP_CIDRS: z.string().default('10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32'),
+  ADMIN_BOOTSTRAP_CIDRS: z.string().default('127.0.0.1/32'),
   /** Development-only admin login without Microsoft 365. Refused when NODE_ENV=production. */
   ADMIN_DEV_LOGIN: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Automatic open-licensed model photos (Wikimedia Commons). */
@@ -45,6 +45,10 @@ export function loadConfig(env = process.env): AppConfig {
     if (!cfg.SMS_URL.startsWith('https://')) throw new Error('SMS_URL must use https');
     if (!cfg.ENTRA_TENANT_ID || !cfg.ENTRA_CLIENT_ID || !cfg.ENTRA_CLIENT_SECRET)
       throw new Error('ENTRA_* settings are required in production');
+    // Docker's own networks would let every visitor in if the real client IP is ever lost behind a proxy.
+    if (!env.ADMIN_BOOTSTRAP_CIDRS) throw new Error('ADMIN_BOOTSTRAP_CIDRS (office networks) is required in production');
+    if (/(^|,)\s*(172\.16\.0\.0\/12|0\.0\.0\.0\/0|::\/0)/.test(cfg.ADMIN_BOOTSTRAP_CIDRS))
+      throw new Error('ADMIN_BOOTSTRAP_CIDRS must list office networks only, not 172.16.0.0/12 (Docker) or 0.0.0.0/0');
   }
   return cfg;
 }

@@ -67,7 +67,7 @@ Admin paneli `ADMIN_BOOTSTRAP_CIDRS` və paneldəki IP ağ siyahısından açıl
 1. Ofisdən `/admin` açın, **IP ağ siyahısı** tabında "Sizin hazırkı IP" düzgün görünməlidir.
 2. Mobil internetdən `/admin` açın: "Giriş məhdudlaşdırılıb" görünməlidir.
 
-Əgər hamı üçün eyni daxili IP (məs. `172.x.x.x`) görünürsə, Docker real IP-ni gizlədir. Bu halda `ADMIN_BOOTSTRAP_CIDRS`-dan `172.16.0.0/12` çıxarılmalı və problem həll olunmalıdır, əks halda admin paneli hamıya açıq qalar.
+Əgər hamı üçün eyni daxili IP (məs. `172.x.x.x`) görünürsə, Docker real IP-ni gizlədir (userland-proxy). Bu halda `/etc/docker/daemon.json`-da `"userland-proxy": false` edib Docker-i yenidən başladın. API `172.16.0.0/12` və `0.0.0.0/0`-ı `ADMIN_BOOTSTRAP_CIDRS`-da qəbul etmir.
 
 Serverin qarşısında başqa proxy/load balancer varsa, Nginx-də `set_real_ip_from` ilə yalnız o proxy-yə etibar edilməlidir.
 
