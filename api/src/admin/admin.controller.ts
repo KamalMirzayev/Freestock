@@ -9,7 +9,7 @@ import { clientIp, parse, Req } from '../common/http';
 import { periodOf } from '../common/time';
 import { StockImportService } from '../stock/stock-import.service';
 import { AdminNetworkService } from './admin-network.service';
-import { AnnouncementService } from './announcement.service';
+import { AnnouncementService, Segment, SEGMENTS } from './announcement.service';
 import { PHOTO_MAX_BYTES, PhotoService } from '../photos/photo.service';
 import { PhotoAutoService } from '../photos/photo-auto.service';
 import { AdminService } from './admin.service';
@@ -21,12 +21,14 @@ const DealerCreate = z.object({
   contactName: z.string().trim().min(2).max(120),
   phone,
   accountManagerId: z.string().uuid(),
+  monthlyTarget: z.number().int().min(1).max(500).nullable().optional(),
 });
 const DealerUpdate = DealerCreate.omit({ voen: true }).partial();
-const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND', 'COST_VIEW', 'REPORTS_VIEW'] as const;
+const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND', 'COST_VIEW', 'REPORTS_VIEW', 'PRICE_APPROVE'] as const;
 const AdminCreate = z.object({
   name: z.string().trim().min(2).max(120), email: z.string().trim().email(),
   role: z.enum(['ACCOUNT_MANAGER', 'SUPER_ADMIN']), permissions: z.array(z.enum(PERMS)).max(PERMS.length).default([]),
+  digestEmail: z.boolean().optional(),
 });
 const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active: z.boolean().optional() });
 
@@ -53,6 +55,13 @@ export class AdminController {
   reject(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
     const { note } = parse(z.object({ note: z.string().trim().max(500).optional() }), body ?? {});
     return this.svc.reject(s.admin!, id, note, clientIp(req));
+  }
+
+  @Post('reservations/:id/extend')
+  @HttpCode(200)
+  @RequirePermission('RESERVATIONS_DECIDE')
+  extend(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.extend(s.admin!, id, clientIp(req));
   }
 
   @Get('sales')
@@ -137,6 +146,42 @@ export class AdminController {
     return result;
   }
 
+  @Get('stock/imports')
+  @RequirePermission('STOCK_IMPORT')
+  imports() { return this.importer.history(); }
+
+  @Get('stock/imports/:id')
+  @RequirePermission('STOCK_IMPORT')
+  importChanges(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession) { return this.importer.changes(s.admin!, id); }
+
+  @Post('stock/imports/:id/rollback')
+  @HttpCode(200)
+  @RequirePermission('STOCK_IMPORT')
+  rollback(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    if (s.admin!.role !== 'SUPER_ADMIN') throw new ForbiddenException('Yükləməni yalnız super admin geri qaytara bilər');
+    return this.importer.rollback(s.admin!, id, clientIp(req));
+  }
+
+  @Get('price-requests')
+  priceRequests(@CurrentSession() s: LoadedSession, @Query('status') status = 'PENDING') {
+    return this.svc.priceRequests(s.admin!, parse(z.enum(['PENDING', 'DONE']), status));
+  }
+
+  @Post('price-requests/:id/approve')
+  @HttpCode(200)
+  @RequirePermission('PRICE_APPROVE')
+  approvePrice(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.decidePrice(s.admin!, id, true, undefined, clientIp(req));
+  }
+
+  @Post('price-requests/:id/reject')
+  @HttpCode(200)
+  @RequirePermission('PRICE_APPROVE')
+  rejectPrice(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const { note } = parse(z.object({ note: z.string().trim().max(500).optional() }), body ?? {});
+    return this.svc.decidePrice(s.admin!, id, false, note, clientIp(req));
+  }
+
   @Get('photos')
   photoList() { return this.photos.list(); }
 
@@ -198,13 +243,16 @@ export class AdminController {
   @Get('announcements')
   announcementList() { return this.announcements.list(); }
 
+  @Get('announcements/segments')
+  segments(@CurrentSession() s: LoadedSession) { return this.announcements.segments(s.admin!); }
+
   @Post('announcements')
   @RequirePermission('ANNOUNCEMENTS_SEND')
   announce(@Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
     const dto = parse(z.object({
       title: z.string().trim().min(3).max(120), body: z.string().trim().min(3).max(2000),
       carIds: z.array(z.string().uuid()).max(50).default([]),
-      dealerIds: z.union([z.literal('ALL'), z.array(z.string().uuid()).min(1).max(500)]),
+      dealerIds: z.union([z.enum(Object.keys(SEGMENTS) as [Segment, ...Segment[]]), z.array(z.string().uuid()).min(1).max(500)]),
       sms: z.boolean().default(false),
     }), body);
     return this.announcements.create(s.admin!, dto, clientIp(req));

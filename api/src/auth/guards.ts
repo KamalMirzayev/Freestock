@@ -12,11 +12,16 @@ type AuthedRequest = Request & { session?: LoadedSession };
  * CSRF defence in depth: session cookies are SameSite=Strict, and every state-changing request
  * must carry a custom header, which a cross-site form or image cannot send (no CORS is enabled).
  */
+export const SkipCsrf = () => SetMetadata('skipCsrf', true);
+
 @Injectable()
 export class CsrfGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
   canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<Request>();
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
+    // Only for bearer-key server-to-server endpoints, which never read cookies.
+    if (this.reflector.getAllAndOverride<boolean>('skipCsrf', [ctx.getHandler(), ctx.getClass()])) return true;
     if (req.headers['x-requested-with'] !== 'freestock') throw new ForbiddenException('CSRF yoxlaması uğursuz oldu');
     return true;
   }

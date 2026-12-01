@@ -31,6 +31,10 @@ const schema = z.object({
   PHOTO_AUTO: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   /** Background-removal service (rembg), e.g. http://imgproc:7000. Without it photos keep their background. */
   IMGPROC_URL: z.string().url().optional(),
+  /** Mailbox that sends portal e-mails through Microsoft Graph (needs Mail.Send application permission). */
+  MAIL_SENDER: z.string().email().optional(),
+  /** Optional Teams channel webhook (Workflows "post to channel when a webhook request is received"). */
+  TEAMS_WEBHOOK_URL: z.string().url().startsWith('https://').optional(),
 });
 
 export type AppConfig = z.infer<typeof schema>;
@@ -69,5 +73,11 @@ export const POLICY = {
   sessionAbsoluteHours: 12,
   reservationHours: 48,
   maxActiveReservations: 2,
+  /** SMS reminder this many hours before a reservation lapses. */
+  reservationWarnHours: 6,
+  /** One-time extension an admin can grant. */
+  extensionHours: 24,
+  maxFavorites: 50,
+  maxWaitlist: 20,
   importMaxBytes: 5 * 1024 * 1024,
 } as const;

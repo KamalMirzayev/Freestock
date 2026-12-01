@@ -1,14 +1,16 @@
 export type TierId = 90 | 80 | 70 | 60;
 export interface Progress { open: Record<TierId, boolean>; counts: { from90: number; from80: number; from70: number }; highestOpen: TierId }
-export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoCredit?: string | null }
+export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoCredit?: string | null; favorite: boolean }
 export interface LockedCar { brand: string; model: string; trim: string; year: number; color: string; age: number; locked: true; photoUrl: string | null }
 export interface TierBlock { id: TierId; minAge: number; maxAge: number | null; unlock: { count: number; fromAge: number } | null; open: boolean; cars: (OpenCar | LockedCar)[] }
 export interface Catalog {
   dealer: { id: string; name: string }; period: string; progress: Progress; monthSales: number;
-  reservations: { active: number; max: number; hours: number; items: { id: string; carId: string; model: string; expiresAt: string }[] };
+  nextUnlock: { tier: TierId; fromAge: number; need: number; have: number; remaining: number } | null;
+  target: number | null; favorites: number; waitlist: number;
+  reservations: { active: number; max: number; hours: number; items: { id: string; carId: string; model: string; expiresAt: string; extensionRequested: boolean; extended: boolean }[] };
   tiers: TierBlock[]; unreadAnnouncements: number;
 }
-export type Permission = 'DEALERS_MANAGE' | 'DEALERS_BLOCK' | 'RESERVATIONS_DECIDE' | 'STOCK_IMPORT' | 'USERS_MANAGE' | 'NETWORK_MANAGE' | 'AUDIT_VIEW' | 'ANNOUNCEMENTS_SEND' | 'COST_VIEW' | 'REPORTS_VIEW';
+export type Permission = 'DEALERS_MANAGE' | 'DEALERS_BLOCK' | 'RESERVATIONS_DECIDE' | 'STOCK_IMPORT' | 'USERS_MANAGE' | 'NETWORK_MANAGE' | 'AUDIT_VIEW' | 'ANNOUNCEMENTS_SEND' | 'COST_VIEW' | 'REPORTS_VIEW' | 'PRICE_APPROVE';
 export interface AdminMe { id: string; name: string; email: string; role: 'ACCOUNT_MANAGER' | 'SUPER_ADMIN'; permissions: Permission[] }
 export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'RESERVATIONS_DECIDE', label: 'Rezervləri təsdiq / rədd etmək', hint: 'Satışı təsdiqləyir, bölmələrin açılmasına təsir edir' },
@@ -19,6 +21,7 @@ export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'NETWORK_MANAGE', label: 'IP ağ siyahısı', hint: 'Admin panelinə hansı şəbəkədən girmək olar' },
   { id: 'ANNOUNCEMENTS_SEND', label: 'Elan göndərmək', hint: 'Dilerlərə bildiriş və SMS' },
   { id: 'COST_VIEW', label: 'Maya dəyərini görmək (Promo 3)', hint: 'Maya + landed cost qiyməti. Məxfi məlumat' },
+  { id: 'PRICE_APPROVE', label: 'Maya altı qiyməti təsdiqləmək', hint: 'Promo 2-ni maya dəyərindən aşağı salan dəyişikliyi ikinci şəxs kimi təsdiqləyir' },
   { id: 'REPORTS_VIEW', label: 'Analitika və hesabatlar', hint: 'Satışlar, diler davranışı, Excel çıxarışı' },
   { id: 'AUDIT_VIEW', label: 'Audit jurnalına baxmaq', hint: 'Bütün giriş və əməliyyatlar' },
 ];

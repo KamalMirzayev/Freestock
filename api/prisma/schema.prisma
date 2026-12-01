@@ -24,6 +24,7 @@ enum Permission {
   ANNOUNCEMENTS_SEND
   COST_VIEW
   REPORTS_VIEW
+  PRICE_APPROVE
 }
 
 enum CarStatus {
@@ -65,6 +66,8 @@ model AdminUser {
   active      Boolean      @default(true)
   /** Baku date (YYYY-MM-DD) this admin last saw the daily stock-ageing summary. */
   digestSeenOn String?
+  /** Receives the stock-ageing summary by e-mail every morning at 09:00 Baku. */
+  digestEmail  Boolean @default(false)
   createdAt DateTime  @default(now())
 
   dealers   Dealer[]
@@ -90,6 +93,8 @@ model Dealer {
   tempPasswordExpiresAt DateTime?
   failedLogins       Int       @default(0)
   lockedUntil        DateTime?
+  /** Monthly sales target set by Group Motors; null = no target. */
+  monthlyTarget      Int?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -98,6 +103,8 @@ model Dealer {
   sessions     Session[]
   challenges   LoginChallenge[]
   announcements AnnouncementRecipient[]
+  favorites     Favorite[]
+  waitlist      WaitlistEntry[]
 }
 
 model Car {
@@ -129,6 +136,8 @@ model Car {
   reservations  Reservation[]
   sale          Sale?
   announcements AnnouncementCar[]
+  favorites     Favorite[]
+  priceRequests PriceRequest[]
 
   @@index([status, arrivalDate])
 }
@@ -147,6 +156,12 @@ model Reservation {
   decidedById  String?
   decidedBy    AdminUser?        @relation("DecidedBy", fields: [decidedById], references: [id])
   note         String?
+  /** SMS "expires soon" reminder sent. */
+  warnedAt     DateTime?
+  /** Dealer asked for the one-time 24h extension. */
+  extensionRequestedAt DateTime?
+  /** Extension granted by an admin (at most once). */
+  extendedAt   DateTime?
 
   sale Sale?
 
@@ -225,7 +240,29 @@ model ImportBatch {
   removed     Int        @default(0)
   errors      Json
   createdById String
+  /** EXCEL (panel upload) or API (1C/ERP integration key). */
+  source      String     @default("EXCEL")
+  createdBy   String     @default("")
   createdAt   DateTime   @default(now())
+  rolledBackAt DateTime?
+  rolledBackBy String?
+
+  changes ImportChange[]
+}
+
+/// What one import changed on one car, so the batch can be reviewed and rolled back.
+model ImportChange {
+  id      String      @id @default(uuid())
+  batchId String
+  batch   ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  vin     String
+  /** ADDED, UPDATED or REMOVED */
+  kind    String
+  /** Changed fields only: values before and after. */
+  before  Json?
+  after   Json?
+
+  @@index([batchId])
 }
 
 /** Admin panel IP allow-list, managed by super admins in the panel. */
@@ -299,4 +336,79 @@ model ModelPhoto {
 model PhotoMiss {
   key     String   @id
   triedAt DateTime @default(now())
+}
+
+/// A dealer's watched car: a price drop sends an SMS and an in-app notice.
+model Favorite {
+  dealerId  String
+  dealer    Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  carId     String
+  car       Car      @relation(fields: [carId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([dealerId, carId])
+  @@index([carId])
+}
+
+/// "Tell me when this model is in my free stock."
+model WaitlistEntry {
+  id        String   @id @default(uuid())
+  dealerId  String
+  dealer    Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  brand     String
+  model     String
+  /** Empty = any trim. */
+  trim      String   @default("")
+  createdAt DateTime @default(now())
+
+  hits WaitlistHit[]
+
+  @@unique([dealerId, brand, model, trim])
+}
+
+/// A car already reported to a waitlist entry, so it is never reported twice.
+model WaitlistHit {
+  entryId String
+  entry   WaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  carId   String
+  at      DateTime      @default(now())
+
+  @@id([entryId, carId])
+}
+
+/// A price change that puts Promo 2 below cost (Promo 3). A second admin must approve it.
+model PriceRequest {
+  id            String    @id @default(uuid())
+  carId         String
+  car           Car       @relation(fields: [carId], references: [id], onDelete: Cascade)
+  price         Decimal   @db.Decimal(12, 2)
+  promo1Price   Decimal   @db.Decimal(12, 2)
+  promo3Price   Decimal?  @db.Decimal(12, 2)
+  requestedById String
+  requestedBy   String
+  createdAt     DateTime  @default(now())
+  /** PENDING, APPROVED or REJECTED */
+  status        String    @default("PENDING")
+  decidedById   String?
+  decidedBy     String?
+  decidedAt     DateTime?
+  note          String?
+
+  @@index([status])
+}
+
+/// Key for the 1C/ERP stock integration. Only an HMAC of the key is stored.
+model ApiKey {
+  id          String    @id @default(uuid())
+  label       String
+  /** First characters, shown in the panel to tell keys apart. */
+  prefix      String
+  hash        String    @unique
+  /** Allowed source networks (empty = any). */
+  cidrs       String[]  @default([])
+  allowFull   Boolean   @default(false)
+  createdById String
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
 }

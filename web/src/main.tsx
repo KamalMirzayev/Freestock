@@ -8,6 +8,7 @@ import Admin from './pages/Admin';
 import AdminLogin from './pages/AdminLogin';
 import DealerAuth from './pages/DealerAuth';
 import DealerHome from './pages/DealerHome';
+import Offer from './pages/Offer';
 import './styles.css';
 
 /** Decides between the dealer panel, first-login password step and the login page. */
@@ -39,6 +40,7 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/" element={<DealerGate />} />
           <Route path="/login" element={<DealerAuth />} />
+          <Route path="/offer/:carId" element={<Offer />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminGate />} />
           <Route path="*" element={<Navigate to="/" replace />} />

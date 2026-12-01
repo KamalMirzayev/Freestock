@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { needsSecondApproval } from './admin/admin.service';
+import { inSegment } from './admin/announcement.service';
+import { matchesWaitlist } from './dealer/dealer-alerts.service';
+import { hashApiKey, newApiKey, parseCidrs } from './integration/integration.service';
+import { digestEmailHtml } from './reports/digest.service';
+import { rankDealers } from './reports/reports.service';
+import { diffSnap, validateRows } from './stock/stock-import.service';
+import { computeProgress, nextUnlock } from './tiers/tiers';
+
+describe('next tier to unlock', () => {
+  it('starts with 80–89 needing one 90+ sale', () => expect(nextUnlock(computeProgress([]))).toMatchObject({ tier: 80, need: 1, have: 0, remaining: 1 }));
+  it('counts toward 70–79 after the first sale', () => expect(nextUnlock(computeProgress([95]))).toMatchObject({ tier: 70, fromAge: 80, have: 1, remaining: 1 }));
+  it('is null when everything is open', () => expect(nextUnlock(computeProgress([95, 85, 75]))).toBeNull());
+});
+
+describe('waitlist matching', () => {
+  const car = { brand: 'Toyota', model: 'RAV4', trim: 'Hybrid Comfort' };
+  it('any trim matches when the entry has none', () => expect(matchesWaitlist({ brand: 'toyota', model: 'rav4 ', trim: '' }, car)).toBe(true));
+  it('trim must match when given', () => expect(matchesWaitlist({ brand: 'Toyota', model: 'RAV4', trim: 'Prestige' }, car)).toBe(false));
+  it('model must match exactly, not by prefix', () => expect(matchesWaitlist({ brand: 'Toyota', model: 'RAV', trim: '' }, car)).toBe(false));
+});
+
+describe('price change four-eyes rule', () => {
+  it('Promo 2 below cost needs a second admin', () => expect(needsSecondApproval(49_000, 50_000)).toBe(true));
+  it('at or above cost does not', () => { expect(needsSecondApproval(50_000, 50_000)).toBe(false); expect(needsSecondApproval(51_000, 50_000)).toBe(false); });
+});
+
+describe('dealer segments', () => {
+  const d = { id: 'd1', accountManagerId: 'am1', monthlyTarget: 3 };
+  it('no sales means only 90+ is open and behind target', () => {
+    expect(inSegment('NO_SALES', d, 'x', [], false)).toBe(true);
+    expect(inSegment('ONLY_90', d, 'x', [], false)).toBe(true);
+    expect(inSegment('BEHIND_TARGET', d, 'x', [], false)).toBe(true);
+    expect(inSegment('OPEN_80', d, 'x', [], false)).toBe(false);
+  });
+  it('tiers follow the unlock rules', () => {
+    expect(inSegment('OPEN_80', d, 'x', [92], false)).toBe(true);
+    expect(inSegment('OPEN_70', d, 'x', [92, 85], false)).toBe(true);
+    expect(inSegment('BEHIND_TARGET', d, 'x', [92, 85, 75], false)).toBe(false);
+  });
+  it('"mine" is by account manager', () => expect(inSegment('MINE', d, 'am1', [], false)).toBe(true));
+});
+
+describe('dealer ranking', () => {
+  const dealers = [
+    { id: 'a', name: 'A', active: true, monthlyTarget: 4 },
+    { id: 'b', name: 'B', active: true, monthlyTarget: null },
+    { id: 'c', name: 'C', active: false, monthlyTarget: null },
+  ];
+  it('ranks by sales, then older stock sold', () => {
+    const r = rankDealers(dealers, [{ dealerId: 'a', ageAtSale: 91 }, { dealerId: 'b', ageAtSale: 120 }], new Map(), 1);
+    expect(r.map((x) => [x.dealer, x.rank])).toEqual([['B', 1], ['A', 2]]);
+    expect(r.find((x) => x.dealer === 'A')).toMatchObject({ target: 4, targetPct: 25 });
+  });
+  it('leaves out blocked dealers and scales targets over several months', () => {
+    const r = rankDealers(dealers, [], new Map(), 3);
+    expect(r).toHaveLength(2);
+    expect(r.find((x) => x.dealer === 'A')?.target).toBe(12);
+  });
+});
+
+describe('import history', () => {
+  it('records only changed fields', () => {
+    expect(diffSnap({ price: 100, color: 'Ağ' }, { price: 90, color: 'Ağ' })).toEqual({ before: { price: 100 }, after: { price: 90 } });
+    expect(diffSnap({ price: 100 }, { price: 100 })).toBeNull();
+  });
+  it('API rows share the Excel validation', () => {
+    const base = { vin: 'JTMABC12345678901', brand: 'tayota', model: 'Camry', trim: '', year: 2025, color: '', mileageKm: 0, arrivalDate: new Date('2026-01-01T00:00:00Z'), price: 60000, promo1Price: 58000, promo3Price: 50000 };
+    const { rows, errors } = validateRows([{ n: 1, r: base }, { n: 2, r: { ...base, vin: 'BAD' } }, { n: 3, r: { ...base, vin: 'JTMABC12345678902', brand: 'Honda' } }], new Date('2026-06-01'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ brand: 'Toyota', color: '—', promo2Price: 57420 });
+    expect(errors.map((e) => e.row)).toEqual([2, 3]);
+  });
+});
+
+describe('integration keys', () => {
+  it('keys are random and only their HMAC is stored', () => {
+    const k = newApiKey();
+    expect(k).toMatch(/^fsk_[\w-]{43}$/);
+    expect(newApiKey()).not.toBe(k);
+    expect(hashApiKey(k)).not.toContain(k);
+  });
+  it('rejects bad or open-to-all networks', () => {
+    expect(parseCidrs('10.0.0.0/8, 192.168.1.10')).toEqual(['10.0.0.0/8', '192.168.1.10']);
+    expect(() => parseCidrs('0.0.0.0/0')).toThrow();
+    expect(() => parseCidrs('evil.com')).toThrow();
+  });
+});
+
+describe('daily summary e-mail', () => {
+  it('escapes data from the database', () => {
+    const car = { id: '1', vin: 'V1', brand: 'Toyota', model: '<script>x</script>', trim: '', year: 2025, age: 61, price: 1000, status: 'AVAILABLE', tier: 60 as const };
+    const html = digestEmailHtml({ date: '2026-12-01', days: 1, newlyFree: [car], olderTier: [], alerts: [], oldest: [], over: [], byTier: [], pendingReservations: 0, expiringSoon: 0 }, 'https://diler.groupmotors.az');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+});

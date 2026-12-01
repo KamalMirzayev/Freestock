@@ -8,7 +8,7 @@ Hədəf: `https://diler.groupmotors.az`. Stack: PostgreSQL + API (NestJS) + Ngin
 - Docker Engine və Compose plugin: `curl -fsSL https://get.docker.com | sh`
 - DNS: `diler.groupmotors.az` A qeydi serverin public IP-sinə.
 - Firewall: 80 və 443 açıq, 22 yalnız ofis IP-lərindən.
-- Serverdən çıxış: `gw.soft-line.az` (SMS), `login.microsoftonline.com` (admin girişi), `commons.wikimedia.org` və `upload.wikimedia.org` (avtomatik model şəkilləri). Build zamanı əlavə olaraq `pypi.org`, `registry.npmjs.org` və `github.com` (fon silmə modeli).
+- Serverdən çıxış: `gw.soft-line.az` (SMS), `login.microsoftonline.com` və `graph.microsoft.com` (admin girişi, daxili e-poçt), Teams webhook ünvanı (istəyə görə), `commons.wikimedia.org` və `upload.wikimedia.org` (avtomatik model şəkilləri). Build zamanı əlavə olaraq `pypi.org`, `registry.npmjs.org` və `github.com` (fon silmə modeli).
 - RAM: fon silmə xidməti üçün əlavə ~1 GB.
 
 ## 2. Kod və konfiqurasiya
@@ -34,6 +34,20 @@ Entra admin center → App registrations → New registration:
 - `.env`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`.
 
 Yalnız paneldə əlavə edilmiş e-poçtlar daxil ola bilir.
+
+### Daxili e-poçt və Teams (istəyə görə)
+
+Yeni rezerv, uzatma sorğusu və səhər 09:00 stok xülasəsi üçün:
+
+- Eyni tətbiqdə API permissions → Microsoft Graph → Application → `Mail.Send`, "Grant admin consent".
+- Göndərən poçt qutusu, məs. `freestock@groupmotors.az`: `.env` → `MAIL_SENDER`.
+- Tətbiqin yalnız bu poçt qutusundan göndərməsi üçün Exchange Online-da məhdudlaşdırın:
+  `New-ApplicationAccessPolicy -AppId <CLIENT_ID> -PolicyScopeGroupId freestock@groupmotors.az -AccessRight RestrictAccess`
+- Teams: kanalda Workflows → "Post to a channel when a webhook request is received", URL-i `.env` → `TEAMS_WEBHOOK_URL`.
+
+## 3a. 1C / ERP inteqrasiyası
+
+Super admin panelində **İnteqrasiya (1C)** tabında API açarı yaradılır (yalnız bir dəfə göstərilir, bazada HMAC saxlanır) və 1C serverinin IP-sinə bağlanır. 1C `POST https://diler.groupmotors.az/api/integration/stock` ünvanına JSON göndərir. Format və nümunə həmin tabdadır.
 
 ## 4. HTTPS sertifikatı
 

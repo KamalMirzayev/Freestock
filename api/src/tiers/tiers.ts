@@ -47,3 +47,13 @@ export function computeProgress(saleAges: number[]): TierProgress {
   const highestOpen = ([60, 70, 80, 90] as TierId[]).find((t) => open[t])!;
   return { open, counts: { from90, from80, from70 }, highestOpen };
 }
+
+export interface NextUnlock { tier: TierId; fromAge: number; need: number; have: number; remaining: number }
+
+/** The next locked tier and how many more qualifying sales open it; null when all are open. */
+export function nextUnlock(p: TierProgress): NextUnlock | null {
+  const t = TIERS.find((x) => x.unlock && !p.open[x.id]);
+  if (!t || !t.unlock) return null;
+  const have = t.unlock.fromAge === 90 ? p.counts.from90 : t.unlock.fromAge === 80 ? p.counts.from80 : p.counts.from70;
+  return { tier: t.id, fromAge: t.unlock.fromAge, need: t.unlock.count, have: Math.min(have, t.unlock.count), remaining: Math.max(0, t.unlock.count - have) };
+}

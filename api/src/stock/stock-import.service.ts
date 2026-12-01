@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { AdminUser, ImportMode, Prisma } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { AdminUser, Car, ImportMode, Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
-import { AuditService } from '../audit/audit.service';
+import { Actor, AuditService } from '../audit/audit.service';
+import { hasPermission } from '../auth/guards';
+import { DealerAlertsService } from '../dealer/dealer-alerts.service';
 import { arrivalCutoff } from '../common/time';
 import { BRANDS, canonicalBrand } from './brands';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,6 +33,11 @@ export const promo2From = (promo1: number) => Math.round(promo1 * 0.99);
 export interface ImportRow {
   vin: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; arrivalDate: Date;
   price: number; promo1Price: number; promo2Price: number; promo3Price: number;
+}
+/** One row as read from Excel or the integration API, before validation. */
+export interface RawRow {
+  vin: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; arrivalDate: Date | null;
+  price: number; promo1Price: number; promo3Price: number;
 }
 export interface RowError { row: number; message: string; warning?: boolean }
 
@@ -64,6 +71,40 @@ const num = (v: ExcelJS.CellValue) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
+/** Validates and normalises rows from any source (Excel or the integration API). */
+export function validateRows(raw: { n: number; r: RawRow }[], today = new Date()): { rows: ImportRow[]; errors: RowError[] } {
+  const rows: ImportRow[] = [];
+  const errors: RowError[] = [];
+  const seen = new Set<string>();
+  for (const { n, r: x } of raw) {
+    const r: ImportRow = {
+      ...x, vin: x.vin.toUpperCase().replace(/\s/g, ''), brand: x.brand.trim(), model: x.model.trim(), trim: x.trim.trim().slice(0, 80), color: x.color.trim() || '—',
+      mileageKm: Math.round(x.mileageKm || 0), arrivalDate: x.arrivalDate as Date, promo2Price: promo2From(x.promo1Price),
+    };
+    const problem = (() => {
+      if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(r.vin)) return 'VIN düzgün deyil';
+      if (seen.has(r.vin)) return 'VIN faylda təkrarlanır';
+      if (!r.brand || !r.model) return 'Marka və ya model boşdur';
+      const brand = canonicalBrand(r.brand);
+      if (!brand) return `Marka dəstəklənmir: ${r.brand} (yalnız ${BRANDS.join(', ')})`;
+      r.brand = brand;
+      if (r.model.length > 80) return 'Model adı çox uzundur';
+      if (!Number.isInteger(r.year) || r.year < 2000 || r.year > today.getFullYear() + 1) return 'İstehsal ili düzgün deyil';
+      if (!r.arrivalDate || Number.isNaN(r.arrivalDate.getTime()) || r.arrivalDate > today) return 'Anbara giriş tarixi / stokda qalma günü düzgün deyil';
+      if (!(r.price > 0) || r.price > 10_000_000) return 'Satış qiyməti düzgün deyil';
+      if (!(r.promo1Price > 0) || r.promo1Price > r.price) return 'Promo 1 boşdur və ya satış qiymətindən böyükdür';
+      if (!(r.promo3Price > 0) || r.promo3Price > 10_000_000) return 'Promo 3 boşdur';
+      return null;
+    })();
+    if (problem) { errors.push({ row: n, message: problem }); continue; }
+    // Allowed (old stock can go below cost) but flagged for review.
+    if (r.promo3Price > r.promo2Price) errors.push({ row: n, message: 'Xəbərdarlıq: Promo 2 maya dəyərindən (Promo 3) aşağıdır', warning: true });
+    seen.add(r.vin);
+    rows.push(r);
+  }
+  return { rows, errors };
+}
+
 export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow[]; errors: RowError[] }> {
   const wb = new ExcelJS.Workbook();
   try {
@@ -83,88 +124,182 @@ export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow
   if (!idx.arrivalDate && !idx.daysInStock) missing.push('Anbara giriş tarixi və ya Stokda qalma günü');
   if (missing.length) throw new BadRequestException(`Sütunlar tapılmadı: ${missing.join(', ')}`);
 
-  const rows: ImportRow[] = [];
-  const errors: RowError[] = [];
-  const seen = new Set<string>();
+  const raw: { n: number; r: RawRow }[] = [];
   const today = new Date();
   ws.eachRow((row, n) => {
     if (n === 1) return;
     const g = (k: string) => (idx[k] ? row.getCell(idx[k]).value : null);
-    const vin = text(g('vin')).toUpperCase().replace(/\s/g, '');
+    const vin = text(g('vin'));
     if (!vin && !text(g('model'))) return; // blank line
     const days = idx.daysInStock ? num(g('daysInStock')) : NaN;
     const arrival = idx.arrivalDate && text(g('arrivalDate')) ? toDate(g('arrivalDate')) : Number.isInteger(days) && days >= 0 ? arrivalCutoff(days, today) : null;
-    const promo1 = num(g('promo1Price'));
-    const r: ImportRow = {
-      vin, brand: text(g('brand')), model: text(g('model')), trim: text(g('trim')).slice(0, 80), year: num(g('year')), color: text(g('color')) || '—',
-      mileageKm: Math.round(num(g('mileageKm')) || 0), arrivalDate: arrival as Date,
-      price: num(g('price')), promo1Price: promo1, promo2Price: promo2From(promo1), promo3Price: num(g('promo3Price')),
-    };
-    const err = (m: string) => errors.push({ row: n, message: m });
-    if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(r.vin)) return err('VIN düzgün deyil');
-    if (seen.has(r.vin)) return err('VIN faylda təkrarlanır');
-    if (!r.brand || !r.model) return err('Marka və ya model boşdur');
-    const brand = canonicalBrand(r.brand);
-    if (!brand) return err(`Marka dəstəklənmir: ${r.brand} (yalnız ${BRANDS.join(', ')})`);
-    r.brand = brand;
-    if (!Number.isInteger(r.year) || r.year < 2000 || r.year > today.getFullYear() + 1) return err('İstehsal ili düzgün deyil');
-    if (!r.arrivalDate || r.arrivalDate > today) return err('Anbara giriş tarixi / stokda qalma günü düzgün deyil');
-    if (!(r.price > 0)) return err('Satış qiyməti düzgün deyil');
-    if (!(r.promo1Price > 0) || r.promo1Price > r.price) return err('Promo 1 boşdur və ya satış qiymətindən böyükdür');
-    if (!(r.promo3Price > 0)) return err('Promo 3 boşdur');
-    // Allowed (old stock can go below cost) but flagged for review.
-    if (r.promo3Price > r.promo2Price) errors.push({ row: n, message: 'Xəbərdarlıq: Promo 2 maya dəyərindən (Promo 3) aşağıdır', warning: true });
-    seen.add(r.vin);
-    rows.push(r);
+    raw.push({ n, r: {
+      vin, brand: text(g('brand')), model: text(g('model')), trim: text(g('trim')), year: num(g('year')), color: text(g('color')),
+      mileageKm: num(g('mileageKm')) || 0, arrivalDate: arrival, price: num(g('price')), promo1Price: num(g('promo1Price')), promo3Price: num(g('promo3Price')),
+    } });
   });
-  return { rows, errors };
+  return validateRows(raw, today);
 }
+
+/** Fields an import writes, in the form stored in the change history. */
+const TRACKED = ['brand', 'model', 'trim', 'year', 'color', 'mileageKm', 'arrivalDate', 'price', 'promo1Price', 'promo2Price', 'promo3Price'] as const;
+type Snap = Record<(typeof TRACKED)[number] | 'status', string | number>;
+const snapOf = (c: Pick<Car, (typeof TRACKED)[number] | 'status'>): Snap => ({
+  brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm, arrivalDate: c.arrivalDate.toISOString().slice(0, 10),
+  price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price), promo3Price: Number(c.promo3Price), status: c.status,
+});
+const rowSnap = (r: ImportRow): Omit<Snap, 'status'> => ({
+  brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate.toISOString().slice(0, 10),
+  price: r.price, promo1Price: r.promo1Price, promo2Price: r.promo2Price, promo3Price: r.promo3Price,
+});
+
+/** Changed fields between two snapshots, as {before, after}; null when nothing changed. Pure for tests. */
+export function diffSnap(before: Partial<Snap>, after: Partial<Snap>) {
+  const b: Partial<Snap> = {}, a: Partial<Snap> = {};
+  for (const k of Object.keys(after) as (keyof Snap)[]) if (before[k] !== after[k]) { b[k] = before[k]; a[k] = after[k]; }
+  return Object.keys(a).length ? { before: b, after: a } : null;
+}
+
+/** Converts stored snapshot fields back into Prisma update data. */
+const toData = (s: Partial<Snap>): Prisma.CarUpdateInput => {
+  const d: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (k === 'status') continue;
+    d[k] = k === 'arrivalDate' ? new Date(`${v}T00:00:00Z`) : v;
+  }
+  return d as Prisma.CarUpdateInput;
+};
+
+export interface ImportSource { kind: 'EXCEL' | 'API'; fileName: string; createdById: string; createdBy: string }
 
 @Injectable()
 export class StockImportService {
-  constructor(private readonly db: PrismaService, private readonly audit: AuditService) {}
+  private readonly log = new Logger('StockImport');
+  constructor(private readonly db: PrismaService, private readonly audit: AuditService, private readonly alerts: DealerAlertsService) {}
+
+  /** Excel upload from the admin panel. */
+  async import(admin: AdminUser, fileName: string, buf: Buffer, mode: ImportMode, ip?: string) {
+    const { rows, errors } = await parseStockWorkbook(buf);
+    return this.apply({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, { kind: 'EXCEL', fileName, createdById: admin.id, createdBy: admin.name }, rows, errors, mode);
+  }
 
   /**
    * FULL: initial load / full refresh. Cars missing from the file that are still AVAILABLE become REMOVED.
    * DAILY: adds new cars and updates existing ones by VIN; nothing is removed.
    * Reserved and sold cars keep their status; only their data fields are updated.
+   * Every change is stored so the batch can be reviewed and rolled back.
    */
-  async import(admin: AdminUser, fileName: string, buf: Buffer, mode: ImportMode, ip?: string) {
-    const { rows, errors } = await parseStockWorkbook(buf);
+  async apply(actor: Actor, src: ImportSource, rows: ImportRow[], errors: RowError[], mode: ImportMode) {
     if (!rows.length) throw new BadRequestException({ message: 'Faylda düzgün sətir tapılmadı', errors: errors.slice(0, 50) });
+    const dropped: string[] = [];
     const result = await this.db.$transaction(async (tx) => {
-      const existing = new Set((await tx.car.findMany({ where: { vin: { in: rows.map((r) => r.vin) } }, select: { vin: true } })).map((c) => c.vin));
-      let added = 0, updated = 0, removed = 0;
+      const existing = new Map((await tx.car.findMany({ where: { vin: { in: rows.map((r) => r.vin) } } })).map((c) => [c.vin, c]));
+      const changes: Prisma.ImportChangeCreateManyInput[] = [];
+      let added = 0, updated = 0, removed = 0, unchanged = 0;
+      const batch = await tx.importBatch.create({ data: { fileName: src.fileName.slice(0, 200), mode, added: 0, updated: 0, errors: [], createdById: src.createdById, createdBy: src.createdBy.slice(0, 120), source: src.kind } });
       for (const r of rows) {
         const D = (n: number) => new Prisma.Decimal(n);
         const data = {
           brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate,
           price: D(r.price), promo1Price: D(r.promo1Price), promo2Price: D(r.promo2Price), promo3Price: D(r.promo3Price),
         };
-        if (existing.has(r.vin)) {
+        const cur = existing.get(r.vin);
+        if (cur) {
+          const reactivate = cur.status === 'REMOVED';
+          const diff = diffSnap(snapOf(cur), { ...rowSnap(r), status: reactivate ? 'AVAILABLE' : cur.status });
+          if (!diff) { unchanged++; continue; }
           // The dealer price is Promo 2; a drop keeps the old value so dealers see the discount.
-          const cur = await tx.car.findUnique({ where: { vin: r.vin }, select: { promo2Price: true } });
-          const changed = cur && Number(cur.promo2Price) !== r.promo2Price;
+          const old2 = Number(cur.promo2Price);
+          const changed = old2 !== r.promo2Price;
           await tx.car.update({
             where: { vin: r.vin },
-            data: { ...data, ...(changed ? { previousPrice: r.promo2Price < Number(cur!.promo2Price) ? cur!.promo2Price : null, priceChangedAt: new Date() } : {}) },
+            data: { ...data, ...(reactivate ? { status: 'AVAILABLE' } : {}), ...(changed ? { previousPrice: r.promo2Price < old2 ? cur.promo2Price : null, priceChangedAt: new Date() } : {}) },
           });
-          await tx.car.updateMany({ where: { vin: r.vin, status: 'REMOVED' }, data: { status: 'AVAILABLE' } });
+          if (changed && r.promo2Price < old2) dropped.push(cur.id);
+          changes.push({ batchId: batch.id, vin: r.vin, kind: 'UPDATED', before: diff.before, after: diff.after });
           updated++;
         } else {
           await tx.car.create({ data: { vin: r.vin, ...data } });
+          changes.push({ batchId: batch.id, vin: r.vin, kind: 'ADDED', after: rowSnap(r) });
           added++;
         }
       }
       if (mode === 'FULL') {
-        removed = (await tx.car.updateMany({ where: { vin: { notIn: rows.map((r) => r.vin) }, status: 'AVAILABLE' }, data: { status: 'REMOVED' } })).count;
+        const gone = await tx.car.findMany({ where: { vin: { notIn: rows.map((r) => r.vin) }, status: 'AVAILABLE' }, select: { vin: true } });
+        removed = (await tx.car.updateMany({ where: { vin: { in: gone.map((g) => g.vin) }, status: 'AVAILABLE' }, data: { status: 'REMOVED' } })).count;
+        for (const g of gone) changes.push({ batchId: batch.id, vin: g.vin, kind: 'REMOVED', before: { status: 'AVAILABLE' }, after: { status: 'REMOVED' } });
       }
-      const batch = await tx.importBatch.create({
-        data: { fileName: fileName.slice(0, 200), mode, added, updated, removed, errors: errors.slice(0, 200) as unknown as Prisma.InputJsonValue, createdById: admin.id },
-      });
-      return { id: batch.id, added, updated, removed };
+      if (changes.length) await tx.importChange.createMany({ data: changes });
+      await tx.importBatch.update({ where: { id: batch.id }, data: { added, updated, removed, errors: errors.slice(0, 200) as unknown as Prisma.InputJsonValue } });
+      return { id: batch.id, added, updated, removed, unchanged };
     }, { timeout: 120_000 });
-    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'stock.import', { fileName, mode, ...result, errors: errors.length });
+    await this.audit.record(actor, 'stock.import', { fileName: src.fileName, source: src.kind, mode, ...result, errors: errors.length });
+    void this.alerts.afterStockChange(dropped).catch((e) => this.log.error(`alerts failed: ${(e as Error).message}`));
     return { ...result, errors };
   }
+
+  async history() {
+    const list = await this.db.importBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 50 });
+    const latest = list.find((b) => !b.rolledBackAt);
+    return list.map((b) => ({
+      id: b.id, at: b.createdAt, fileName: b.fileName, mode: b.mode, source: b.source, createdBy: b.createdBy, added: b.added, updated: b.updated, removed: b.removed,
+      errors: Array.isArray(b.errors) ? (b.errors as unknown[]).length : 0, rolledBackAt: b.rolledBackAt, rolledBackBy: b.rolledBackBy,
+      canRollback: b.id === latest?.id && Date.now() - b.createdAt.getTime() < ROLLBACK_DAYS * 86_400_000,
+    }));
+  }
+
+  /** Changes of one batch. Promo 3 (cost) is removed for admins without COST_VIEW. */
+  async changes(admin: AdminUser, id: string) {
+    const b = await this.db.importBatch.findUnique({ where: { id }, include: { changes: { orderBy: [{ kind: 'asc' }, { vin: 'asc' }] } } });
+    if (!b) throw new NotFoundException('Yükləmə tapılmadı');
+    const cost = hasPermission(admin, 'COST_VIEW');
+    const strip = (v: Prisma.JsonValue) => {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || cost) return v;
+      const { promo3Price: _hidden, ...rest } = v as Record<string, unknown>;
+      return rest;
+    };
+    return { id: b.id, errors: b.errors, changes: b.changes.map((c) => ({ vin: c.vin, kind: c.kind, before: strip(c.before), after: strip(c.after) })) };
+  }
+
+  /**
+   * Undoes the most recent batch: added cars are withdrawn, updated cars get their previous values,
+   * removed cars come back. Cars reserved or sold since then are left alone and reported.
+   */
+  async rollback(admin: AdminUser, id: string, ip?: string) {
+    const latest = await this.db.importBatch.findFirst({ where: { rolledBackAt: null }, orderBy: { createdAt: 'desc' } });
+    if (!latest || latest.id !== id) throw new ConflictException('Yalnız ən son yükləməni geri qaytarmaq olar');
+    if (Date.now() - latest.createdAt.getTime() > ROLLBACK_DAYS * 86_400_000) throw new ConflictException(`${ROLLBACK_DAYS} gündən köhnə yükləmə geri qaytarılmır`);
+    const out = await this.db.$transaction(async (tx) => {
+      const changes = await tx.importChange.findMany({ where: { batchId: id } });
+      const cars = new Map((await tx.car.findMany({ where: { vin: { in: changes.map((c) => c.vin) } } })).map((c) => [c.vin, c]));
+      let restored = 0;
+      const skipped: { vin: string; reason: string }[] = [];
+      for (const ch of changes) {
+        const car = cars.get(ch.vin);
+        if (!car) { skipped.push({ vin: ch.vin, reason: 'Maşın tapılmadı' }); continue; }
+        if (ch.kind === 'ADDED') {
+          if (car.status !== 'AVAILABLE') { skipped.push({ vin: ch.vin, reason: car.status === 'SOLD' ? 'Artıq satılıb' : 'Rezervdədir' }); continue; }
+          await tx.car.update({ where: { id: car.id }, data: { status: 'REMOVED' } });
+        } else if (ch.kind === 'REMOVED') {
+          if (car.status !== 'REMOVED') { skipped.push({ vin: ch.vin, reason: 'Statusu dəyişib' }); continue; }
+          await tx.car.update({ where: { id: car.id }, data: { status: 'AVAILABLE' } });
+        } else {
+          if (car.status === 'SOLD') { skipped.push({ vin: ch.vin, reason: 'Artıq satılıb' }); continue; }
+          const before = (ch.before ?? {}) as Partial<Snap>;
+          const priceBack = before.promo2Price !== undefined;
+          await tx.car.update({
+            where: { id: car.id },
+            data: { ...toData(before), ...(before.status === 'REMOVED' && car.status === 'AVAILABLE' ? { status: 'REMOVED' } : {}), ...(priceBack ? { previousPrice: null, priceChangedAt: new Date() } : {}) },
+          });
+        }
+        restored++;
+      }
+      await tx.importBatch.update({ where: { id }, data: { rolledBackAt: new Date(), rolledBackBy: admin.name } });
+      return { restored, skipped };
+    }, { timeout: 120_000 });
+    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'stock.import_rolled_back', { batchId: id, fileName: latest.fileName, restored: out.restored, skipped: out.skipped.length });
+    return out;
+  }
 }
+
+export const ROLLBACK_DAYS = 7;

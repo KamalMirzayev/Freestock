@@ -56,6 +56,36 @@ export function dealerStats(
   }).sort((a, b) => Number(b.risk) - Number(a.risk) || b.sold - a.sold || b.reservations - a.reservations);
 }
 
+export interface RankRow { dealerId: string; dealer: string; sold: number; avgAge: number | null; failed: number; target: number | null; targetPct: number | null; rank: number }
+
+/**
+ * Dealer league table: most sales first; ties go to the dealer who moved older stock, then fewer failed
+ * reservations. Targets apply to a single month only. Pure for unit tests.
+ */
+export function rankDealers(
+  dealers: { id: string; name: string; active: boolean; monthlyTarget: number | null }[],
+  sales: { dealerId: string; ageAtSale: number }[],
+  failedByDealer: Map<string, number>,
+  months: number,
+): RankRow[] {
+  const rows = dealers.filter((d) => d.active).map((d) => {
+    const ages = sales.filter((s) => s.dealerId === d.id).map((s) => s.ageAtSale);
+    const target = d.monthlyTarget ? d.monthlyTarget * months : null;
+    return {
+      dealerId: d.id, dealer: d.name, sold: ages.length, avgAge: ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : null,
+      failed: failedByDealer.get(d.id) ?? 0, target, targetPct: target ? Math.round((ages.length / target) * 100) : null, rank: 0,
+    };
+  });
+  rows.sort((a, b) => b.sold - a.sold || (b.avgAge ?? 0) - (a.avgAge ?? 0) || a.failed - b.failed || a.dealer.localeCompare(b.dealer));
+  let rank = 0;
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1];
+    if (!prev || prev.sold !== r.sold || prev.avgAge !== r.avgAge || prev.failed !== r.failed) rank = i + 1;
+    r.rank = rank;
+  });
+  return rows;
+}
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly db: PrismaService, private readonly audit: AuditService) {}
@@ -74,7 +104,7 @@ export class ReportsService {
     const cost = hasPermission(admin, 'COST_VIEW');
     const now = new Date();
     const [dealers, reservations, sales, stock, trendSales, trendRes] = await Promise.all([
-      this.db.dealer.findMany({ select: { id: true, name: true, voen: true, active: true } }),
+      this.db.dealer.findMany({ select: { id: true, name: true, voen: true, active: true, monthlyTarget: true } }),
       this.db.reservation.findMany({
         where: { createdAt: { gte: r.start, lt: r.end } },
         include: { car: { select: { vin: true, brand: true, model: true, trim: true, year: true } }, dealer: { select: { name: true } }, decidedBy: { select: { name: true } } },
@@ -124,6 +154,7 @@ export class ReportsService {
       byTier: ([90, 80, 70, 60] as const).map((t) => ({ tier: t, ...byTier[t] })),
       models: [...models.values()].sort((a, b) => b.sold - a.sold),
       trend, dealers: perDealer, failed: failedList,
+      ranking: rankDealers(dealers, sales, new Map(dealerStats(dealers, reservations, saleRows).map((d) => [d.dealerId, d.cancelled + d.expired + d.rejected])), r.periods.length),
       sales: sales.map((s) => ({ soldAt: s.soldAt, dealer: s.dealer.name, car: [s.car.brand, s.car.model, s.car.trim].filter(Boolean).join(' '), year: s.car.year, vin: s.car.vin, ageAtSale: s.ageAtSale, tier: tierForAge(s.ageAtSale)?.id ?? null, price: Number(s.car.price), dealerPrice: Number(s.dealerPrice), margin: cost ? Number(s.dealerPrice) - Number(s.car.promo3Price) : null })),
       risk: RISK,
     };
@@ -161,6 +192,7 @@ export class ReportsService {
     ]);
     sheet('Dilerlər', [['Diler', 'dealer', 28], ['VÖEN', 'voen', 14], ['Rezerv', 'reservations', 9], ['Satış', 'sold', 8], ['Ləğv', 'cancelled', 8], ['Vaxtı bitdi', 'expired', 11], ['Rədd', 'rejected', 8], ['Çevrilmə, %', 'conv', 12], ['Satışsız məşğul saat', 'blockedHours', 20], ['Ləğvə qədər orta saat', 'avgHoursToCancel', 20], ['Satış dəyəri, ₼', 'salesValue', 16], ['Risk', 'riskText', 10]],
       a.dealers.map((d) => ({ ...d, conv: d.conversion === null ? null : Math.round(d.conversion * 100), riskText: d.risk ? 'Riskli' : '' })));
+    sheet('Reytinq', [['Yer', 'rank', 6], ['Diler', 'dealer', 28], ['Satış', 'sold', 8], ['Orta yaş, gün', 'avgAge', 13], ['Uğursuz rezerv', 'failed', 14], ['Hədəf', 'target', 8], ['Hədəfin %-i', 'targetPct', 12]], a.ranking.map((r) => ({ ...r })));
     sheet('Satışlar', [['Tarix', 'date', 18], ['Diler', 'dealer', 26], ['Maşın', 'car', 32], ['İl', 'year', 6], ['VIN', 'vin', 20], ['Yaş, gün', 'ageAtSale', 9], ['Satış qiyməti', 'price', 14], ['Diler qiyməti', 'dealerPrice', 14], ...(k.margin !== null ? [['Marja', 'margin', 12] as [string, string, number]] : [])],
       a.sales.map((s) => ({ ...s, date: bakuDate(s.soldAt) })));
     const ST: Record<string, string> = { CANCELLED: 'Diler ləğv etdi', EXPIRED: 'Vaxtı bitdi', REJECTED: 'Rədd edildi' };

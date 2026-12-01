@@ -5,17 +5,75 @@ import { ageInDays } from '../common/time';
 import { FreeStockService } from '../dealer/free-stock.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../sms/sms.service';
-import { tierForAge } from '../tiers/tiers';
+import { computeProgress, tierForAge } from '../tiers/tiers';
+import { dealerStats, monthStart, nextPeriod } from '../reports/reports.service';
+import { periodOf } from '../common/time';
 
-export interface AnnouncementInput { title: string; body: string; carIds: string[]; dealerIds: string[] | 'ALL'; sms: boolean }
+export interface AnnouncementInput { title: string; body: string; carIds: string[]; dealerIds: string[] | 'ALL' | Segment; sms: boolean }
+
+export const SEGMENTS = {
+  ALL: 'Bütün aktiv dilerlər',
+  MINE: 'Mənim dilerlərim (account menecer)',
+  NO_SALES: 'Bu ay satışı olmayanlar',
+  ONLY_90: 'Yalnız 90+ açıq olanlar',
+  OPEN_80: '80–89 açıq olanlar',
+  OPEN_70: '70–79 açıq olanlar',
+  OPEN_60: 'Bütün bölmələri açıq olanlar',
+  BEHIND_TARGET: 'Aylıq hədəfdən geri qalanlar',
+  RISKY: 'Riskli dilerlər (tez-tez ləğv edən)',
+} as const;
+export type Segment = keyof typeof SEGMENTS;
+
+/** Which dealers fall in a segment. Pure for unit tests. */
+export function inSegment(
+  seg: Segment, d: { id: string; accountManagerId: string; monthlyTarget: number | null }, adminId: string,
+  saleAges: number[], risky: boolean,
+): boolean {
+  const p = computeProgress(saleAges);
+  switch (seg) {
+    case 'ALL': return true;
+    case 'MINE': return d.accountManagerId === adminId;
+    case 'NO_SALES': return saleAges.length === 0;
+    case 'ONLY_90': return !p.open[80];
+    case 'OPEN_80': return p.open[80];
+    case 'OPEN_70': return p.open[70];
+    case 'OPEN_60': return p.open[60];
+    case 'BEHIND_TARGET': return !!d.monthlyTarget && saleAges.length < d.monthlyTarget;
+    case 'RISKY': return risky;
+  }
+}
 
 @Injectable()
 export class AnnouncementService {
   private readonly log = new Logger('Announcements');
   constructor(private readonly db: PrismaService, private readonly sms: SmsService, private readonly audit: AuditService, private readonly freeStock: FreeStockService) {}
 
+  /** Active dealers per segment, for the current Baku month. */
+  async segmentMembers(admin: AdminUser): Promise<Record<Segment, string[]>> {
+    const period = periodOf(new Date());
+    const [dealers, sales, reservations] = await Promise.all([
+      this.db.dealer.findMany({ where: { active: true }, select: { id: true, name: true, voen: true, active: true, accountManagerId: true, monthlyTarget: true } }),
+      this.db.sale.findMany({ where: { period }, select: { dealerId: true, ageAtSale: true, dealerPrice: true } }),
+      this.db.reservation.findMany({ where: { createdAt: { gte: monthStart(period), lt: monthStart(nextPeriod(period)) } }, select: { dealerId: true, status: true, createdAt: true, decidedAt: true, expiresAt: true } }),
+    ]);
+    const risky = new Set(dealerStats(dealers, reservations, sales.map((s) => ({ dealerId: s.dealerId, dealerPrice: Number(s.dealerPrice) }))).filter((x) => x.risk).map((x) => x.dealerId));
+    const out = Object.fromEntries(Object.keys(SEGMENTS).map((k) => [k, [] as string[]])) as Record<Segment, string[]>;
+    for (const d of dealers) {
+      const ages = sales.filter((s) => s.dealerId === d.id).map((s) => s.ageAtSale);
+      for (const seg of Object.keys(SEGMENTS) as Segment[]) if (inSegment(seg, d, admin.id, ages, risky.has(d.id))) out[seg].push(d.id);
+    }
+    return out;
+  }
+
+  async segments(admin: AdminUser) {
+    const m = await this.segmentMembers(admin);
+    return (Object.keys(SEGMENTS) as Segment[]).map((id) => ({ id, label: SEGMENTS[id], count: m[id].length }));
+  }
+
   async create(admin: AdminUser, input: AnnouncementInput, ip?: string) {
-    const dealers = await this.db.dealer.findMany({ where: { active: true, ...(input.dealerIds === 'ALL' ? {} : { id: { in: input.dealerIds } }) }, select: { id: true, phone: true } });
+    const segment = typeof input.dealerIds === 'string' && input.dealerIds !== 'ALL' ? input.dealerIds : null;
+    const ids = segment ? (await this.segmentMembers(admin))[segment] : input.dealerIds === 'ALL' ? null : (input.dealerIds as string[]);
+    const dealers = await this.db.dealer.findMany({ where: { active: true, ...(ids ? { id: { in: ids } } : {}) }, select: { id: true, phone: true } });
     if (!dealers.length) throw new BadRequestException('Alıcı diler seçilməyib');
     if (input.carIds.length && (await this.db.car.count({ where: { id: { in: input.carIds } } })) !== input.carIds.length) throw new BadRequestException('Seçilmiş maşınlardan biri tapılmadı');
     const a = await this.db.announcement.create({
@@ -33,7 +91,7 @@ export class AnnouncementService {
       }
       if (smsFailed) this.log.warn(`announcement ${a.id}: ${smsFailed} SMS failed`);
     }
-    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'announcement.sent', { id: a.id, title: a.title, recipients: dealers.length, cars: input.carIds.length, sms: input.sms, smsFailed });
+    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'announcement.sent', { id: a.id, title: a.title, segment, recipients: dealers.length, cars: input.carIds.length, sms: input.sms, smsFailed });
     return { id: a.id, recipients: dealers.length, smsFailed };
   }
 

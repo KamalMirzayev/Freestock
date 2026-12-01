@@ -39,7 +39,7 @@ async function main() {
   const ages = [134, 121, 112, 104, 97, 93, 91, 88, 86, 84, 81, 79, 77, 74, 71, 69, 67, 64, 62, 45];
   for (let i = 0; i < ages.length; i++) {
     const m = models[i % models.length];
-    const vin = `DEMO${String(100000000000 + i * 7919).slice(-13)}`;
+    const vin = `DEMX${String(100000000000 + i * 7919).slice(-13)}`;
     const arrival = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - ages[i] * 864e5);
     const p = m[5];
     const prices = { price: p, promo1Price: Math.round(p * 0.93), promo2Price: Math.round(Math.round(p * 0.93) * 0.99), promo3Price: Math.round(p * 0.85) };

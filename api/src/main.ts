@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import express from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { config } from './common/config';
@@ -13,6 +14,7 @@ async function bootstrap() {
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: false })); // CSP is set by nginx for the SPA
   app.use(cookieParser());
+  app.use('/api/integration', express.json({ limit: '5mb' })); // ERP stock feed: up to 5000 rows
   app.useBodyParser('json', { limit: '100kb' });
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();

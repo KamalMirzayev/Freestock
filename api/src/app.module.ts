@@ -24,6 +24,10 @@ import { FreeStockService } from './dealer/free-stock.service';
 import { PrismaService } from './prisma/prisma.service';
 import { SmsService } from './sms/sms.service';
 import { StockImportService } from './stock/stock-import.service';
+import { DealerAlertsService } from './dealer/dealer-alerts.service';
+import { NotifyService } from './notify/notify.service';
+import { ApiKeyGuard, IntegrationAdminController, IntegrationController } from './integration/integration.controller';
+import { IntegrationService } from './integration/integration.service';
 
 @Controller('health')
 class HealthController {
@@ -37,9 +41,9 @@ class HealthController {
 
 @Module({
   imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }])],
-  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController, ReportsController, DigestController],
+  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController, ReportsController, DigestController, IntegrationController, IntegrationAdminController],
   providers: [
-    PhotoService,
+    PhotoService, NotifyService, DealerAlertsService, IntegrationService, ApiKeyGuard,
     ReportsService,
     DigestService,
     PhotoAutoService,
