@@ -1,0 +1,133 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { AdminUser, ImportMode, Prisma } from '@prisma/client';
+import ExcelJS from 'exceljs';
+import { AuditService } from '../audit/audit.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+/** Accepted column headers (Azerbaijani or English, case-insensitive). */
+const COLUMNS: Record<string, string[]> = {
+  vin: ['vin', 'şassi', 'sassi'],
+  brand: ['marka', 'brend', 'brand', 'make'],
+  model: ['model'],
+  year: ['il', 'buraxılış ili', 'year'],
+  color: ['rəng', 'reng', 'color', 'colour'],
+  mileageKm: ['yürüş', 'yurus', 'yürüş (km)', 'km', 'mileage'],
+  arrivalDate: ['anbara giriş tarixi', 'giriş tarixi', 'giris tarixi', 'arrival date', 'stock date'],
+  price: ['qiymət', 'qiymet', 'qiymət (azn)', 'price'],
+};
+
+export interface ImportRow { vin: string; brand: string; model: string; year: number; color: string; mileageKm: number; arrivalDate: Date; price: number }
+export interface RowError { row: number; message: string }
+
+const text = (v: ExcelJS.CellValue): string => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'object') {
+    if (v instanceof Date) return v.toISOString();
+    if ('text' in v && typeof v.text === 'string') return v.text;
+    if ('result' in v) return text(v.result as ExcelJS.CellValue);
+    if ('richText' in v) return v.richText.map((r) => r.text).join('');
+  }
+  return String(v).trim();
+};
+
+function toDate(v: ExcelJS.CellValue): Date | null {
+  if (v instanceof Date) return new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
+  const s = text(v);
+  let m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(s); // 31.08.2026
+  if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (/^\d{5}$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + +s * 86_400_000); // Excel serial
+  return null;
+}
+
+/** Lower-cases headers safely for Azerbaijani (İ/ı) without breaking Latin I. */
+export const normHeader = (h: string) => h.replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '').replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
+
+const num = (v: ExcelJS.CellValue) => {
+  const n = Number(text(v).replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow[]; errors: RowError[] }> {
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  } catch {
+    throw new BadRequestException('Fayl oxunmadı. Yalnız .xlsx formatı qəbul olunur.');
+  }
+  const ws = wb.worksheets[0];
+  if (!ws) throw new BadRequestException('Faylda vərəq yoxdur');
+  const header = ws.getRow(1);
+  const idx: Record<string, number> = {};
+  header.eachCell((cell, col) => {
+    const h = normHeader(text(cell.value));
+    for (const [key, names] of Object.entries(COLUMNS)) if (names.map(normHeader).includes(h)) idx[key] = col;
+  });
+  const missing = Object.keys(COLUMNS).filter((k) => !idx[k]);
+  if (missing.length) throw new BadRequestException(`Sütunlar tapılmadı: ${missing.join(', ')}`);
+
+  const rows: ImportRow[] = [];
+  const errors: RowError[] = [];
+  const seen = new Set<string>();
+  const today = new Date();
+  ws.eachRow((row, n) => {
+    if (n === 1) return;
+    const g = (k: string) => row.getCell(idx[k]).value;
+    const vin = text(g('vin')).toUpperCase().replace(/\s/g, '');
+    if (!vin && !text(g('model'))) return; // blank line
+    const r: ImportRow = {
+      vin, brand: text(g('brand')), model: text(g('model')), year: num(g('year')), color: text(g('color')),
+      mileageKm: Math.round(num(g('mileageKm')) || 0), arrivalDate: toDate(g('arrivalDate')) as Date, price: num(g('price')),
+    };
+    const err = (m: string) => errors.push({ row: n, message: m });
+    if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(r.vin)) return err('VIN düzgün deyil');
+    if (seen.has(r.vin)) return err('VIN faylda təkrarlanır');
+    if (!r.brand || !r.model) return err('Marka və ya model boşdur');
+    if (!Number.isInteger(r.year) || r.year < 2000 || r.year > today.getFullYear() + 1) return err('İl düzgün deyil');
+    if (!r.arrivalDate || r.arrivalDate > today) return err('Anbara giriş tarixi düzgün deyil');
+    if (!(r.price > 0)) return err('Qiymət düzgün deyil');
+    seen.add(r.vin);
+    rows.push(r);
+  });
+  return { rows, errors };
+}
+
+@Injectable()
+export class StockImportService {
+  constructor(private readonly db: PrismaService, private readonly audit: AuditService) {}
+
+  /**
+   * FULL: initial load / full refresh. Cars missing from the file that are still AVAILABLE become REMOVED.
+   * DAILY: adds new cars and updates existing ones by VIN; nothing is removed.
+   * Reserved and sold cars keep their status; only their data fields are updated.
+   */
+  async import(admin: AdminUser, fileName: string, buf: Buffer, mode: ImportMode, ip?: string) {
+    const { rows, errors } = await parseStockWorkbook(buf);
+    if (!rows.length) throw new BadRequestException({ message: 'Faylda düzgün sətir tapılmadı', errors: errors.slice(0, 50) });
+    const result = await this.db.$transaction(async (tx) => {
+      const existing = new Set((await tx.car.findMany({ where: { vin: { in: rows.map((r) => r.vin) } }, select: { vin: true } })).map((c) => c.vin));
+      let added = 0, updated = 0, removed = 0;
+      for (const r of rows) {
+        const data = { brand: r.brand, model: r.model, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate, price: new Prisma.Decimal(r.price) };
+        if (existing.has(r.vin)) {
+          await tx.car.update({ where: { vin: r.vin }, data });
+          await tx.car.updateMany({ where: { vin: r.vin, status: 'REMOVED' }, data: { status: 'AVAILABLE' } });
+          updated++;
+        } else {
+          await tx.car.create({ data: { vin: r.vin, ...data } });
+          added++;
+        }
+      }
+      if (mode === 'FULL') {
+        removed = (await tx.car.updateMany({ where: { vin: { notIn: rows.map((r) => r.vin) }, status: 'AVAILABLE' }, data: { status: 'REMOVED' } })).count;
+      }
+      const batch = await tx.importBatch.create({
+        data: { fileName: fileName.slice(0, 200), mode, added, updated, removed, errors: errors.slice(0, 200) as unknown as Prisma.InputJsonValue, createdById: admin.id },
+      });
+      return { id: batch.id, added, updated, removed };
+    }, { timeout: 120_000 });
+    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'stock.import', { fileName, mode, ...result, errors: errors.length });
+    return { ...result, errors };
+  }
+}

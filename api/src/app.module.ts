@@ -1,0 +1,39 @@
+import { Controller, Get, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AdminController } from './admin/admin.controller';
+import { AdminNetworkService } from './admin/admin-network.service';
+import { AdminService } from './admin/admin.service';
+import { AuditService } from './audit/audit.service';
+import { AdminAuthController } from './auth/admin-auth.controller';
+import { DealerAuthController } from './auth/dealer-auth.controller';
+import { DealerAuthService } from './auth/dealer-auth.service';
+import { CsrfGuard } from './auth/guards';
+import { SessionService } from './auth/session.service';
+import { DealerController } from './dealer/dealer.controller';
+import { FreeStockService } from './dealer/free-stock.service';
+import { PrismaService } from './prisma/prisma.service';
+import { SmsService } from './sms/sms.service';
+import { StockImportService } from './stock/stock-import.service';
+
+@Controller('health')
+class HealthController {
+  constructor(private readonly db: PrismaService) {}
+  @Get()
+  async health() {
+    await this.db.$queryRaw`SELECT 1`;
+    return { ok: true };
+  }
+}
+
+@Module({
+  imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }])],
+  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController],
+  providers: [
+    PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+  ],
+})
+export class AppModule {}

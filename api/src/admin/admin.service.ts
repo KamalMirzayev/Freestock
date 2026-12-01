@@ -1,0 +1,232 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { AdminRole, AdminUser, CarStatus, Permission, Prisma, ReservationStatus } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import { SessionService } from '../auth/session.service';
+import { POLICY } from '../common/config';
+import { hashPassword, newTempPassword } from '../common/crypto';
+import { ageInDays, arrivalCutoff, periodOf } from '../common/time';
+import { FreeStockService } from '../dealer/free-stock.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { computeProgress, MIN_FREE_STOCK_AGE, tierForAge } from '../tiers/tiers';
+
+export interface DealerInput { name: string; voen: string; contactName: string; phone: string; accountManagerId: string }
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly audit: AuditService,
+    private readonly sessions: SessionService,
+    private readonly freeStock: FreeStockService,
+  ) {}
+
+  private actor(a: AdminUser, ip?: string) { return { type: 'ADMIN' as const, id: a.id, label: a.name, ip }; }
+
+  // ---------- Reservations & sales ----------
+  async reservations(status: ReservationStatus) {
+    const list = await this.db.reservation.findMany({
+      where: { status }, include: { car: true, dealer: { select: { id: true, name: true } }, decidedBy: { select: { name: true } } },
+      orderBy: status === 'ACTIVE' ? { expiresAt: 'asc' } : { decidedAt: 'desc' }, take: 200,
+    });
+    return list.map((r) => ({
+      id: r.id, status: r.status, createdAt: r.createdAt, expiresAt: r.expiresAt, decidedAt: r.decidedAt, decidedBy: r.decidedBy?.name, note: r.note,
+      dealer: r.dealer, ageAtReserve: r.ageAtReserve, tier: tierForAge(r.ageAtReserve)?.id ?? null,
+      car: { id: r.car.id, vin: r.car.vin, brand: r.car.brand, model: r.car.model, year: r.car.year, color: r.car.color, price: Number(r.car.price) },
+    }));
+  }
+
+  async approve(admin: AdminUser, id: string, ip?: string) {
+    const r = await this.db.reservation.findUnique({ where: { id }, include: { dealer: true, car: true } });
+    if (!r) throw new NotFoundException('Rezerv tapılmadı');
+    const before = await this.freeStock.progressFor(r.dealerId);
+    await this.db.$transaction(async (tx) => {
+      const u = await tx.reservation.updateMany({ where: { id, status: 'ACTIVE', expiresAt: { gt: new Date() } }, data: { status: 'APPROVED', decidedAt: new Date(), decidedById: admin.id } });
+      if (u.count !== 1) throw new ConflictException('Rezerv artıq aktiv deyil (vaxtı bitib və ya baxılıb)');
+      const c = await tx.car.updateMany({ where: { id: r.carId, status: 'RESERVED' }, data: { status: 'SOLD' } });
+      if (c.count !== 1) throw new ConflictException('Maşının statusu dəyişib');
+      // Unlock counting uses the car's age when the dealer reserved it (the tier they bought from).
+      await tx.sale.create({ data: { carId: r.carId, dealerId: r.dealerId, reservationId: r.id, ageAtSale: r.ageAtReserve, period: periodOf(new Date()) } });
+    });
+    const after = await this.freeStock.progressFor(r.dealerId);
+    const unlocked = ([80, 70, 60] as const).filter((t) => after.open[t] && !before.open[t]);
+    await this.audit.record(this.actor(admin, ip), 'sale.approved', { reservationId: id, dealer: r.dealer.name, vin: r.car.vin, unlocked });
+    return { ok: true, unlocked };
+  }
+
+  async reject(admin: AdminUser, id: string, note: string | undefined, ip?: string) {
+    const r = await this.db.$transaction(async (tx) => {
+      const res = await tx.reservation.findUnique({ where: { id }, include: { car: true, dealer: true } });
+      if (!res) throw new NotFoundException('Rezerv tapılmadı');
+      const u = await tx.reservation.updateMany({ where: { id, status: 'ACTIVE' }, data: { status: 'REJECTED', decidedAt: new Date(), decidedById: admin.id, note } });
+      if (u.count !== 1) throw new ConflictException('Rezerv artıq aktiv deyil');
+      await tx.car.updateMany({ where: { id: res.carId, status: 'RESERVED' }, data: { status: 'AVAILABLE' } });
+      return res;
+    });
+    await this.audit.record(this.actor(admin, ip), 'reservation.rejected', { reservationId: id, dealer: r.dealer.name, vin: r.car.vin, note });
+    return { ok: true };
+  }
+
+  async sales(period: string) {
+    const list = await this.db.sale.findMany({ where: { period }, include: { car: true, dealer: { select: { name: true } } }, orderBy: { soldAt: 'desc' } });
+    return list.map((s) => ({ id: s.id, soldAt: s.soldAt, dealer: s.dealer.name, ageAtSale: s.ageAtSale, car: { vin: s.car.vin, brand: s.car.brand, model: s.car.model, price: Number(s.car.price) } }));
+  }
+
+  // ---------- Dealers ----------
+  async dealers() {
+    const period = periodOf(new Date());
+    const [list, sales, active] = await Promise.all([
+      this.db.dealer.findMany({ include: { accountManager: { select: { id: true, name: true } } }, orderBy: { name: 'asc' } }),
+      this.db.sale.findMany({ where: { period }, select: { dealerId: true, ageAtSale: true } }),
+      this.db.reservation.groupBy({ by: ['dealerId'], where: { status: 'ACTIVE' }, _count: true }),
+    ]);
+    return list.map((d) => {
+      const ages = sales.filter((s) => s.dealerId === d.id).map((s) => s.ageAtSale);
+      return {
+        id: d.id, name: d.name, voen: d.voen, contactName: d.contactName, phone: d.phone, active: d.active,
+        blockedAt: d.blockedAt, blockedReason: d.blockedReason,
+        accountManager: d.accountManager, createdAt: d.createdAt,
+        pendingFirstLogin: d.mustChangePassword, locked: !!d.lockedUntil && d.lockedUntil > new Date(),
+        monthSales: ages.length, progress: computeProgress(ages), activeReservations: active.find((a) => a.dealerId === d.id)?._count ?? 0,
+      };
+    });
+  }
+
+  private async issueTempPassword() {
+    const pw = newTempPassword();
+    return { pw, hash: await hashPassword(pw), expires: new Date(Date.now() + POLICY.tempPasswordHours * 3_600_000) };
+  }
+
+  async createDealer(admin: AdminUser, input: DealerInput, ip?: string) {
+    if (await this.db.dealer.findUnique({ where: { voen: input.voen } })) throw new ConflictException('Bu VÖEN ilə hesab artıq mövcuddur');
+    const am = await this.db.adminUser.findUnique({ where: { id: input.accountManagerId } });
+    if (!am || !am.active) throw new BadRequestException('Account menecer tapılmadı');
+    const t = await this.issueTempPassword();
+    const d = await this.db.dealer.create({ data: { ...input, passwordHash: t.hash, mustChangePassword: true, tempPasswordExpiresAt: t.expires } });
+    await this.audit.record(this.actor(admin, ip), 'dealer.created', { dealerId: d.id, name: d.name, voen: d.voen });
+    return { id: d.id, voen: d.voen, name: d.name, tempPassword: t.pw, tempPasswordExpiresAt: t.expires };
+  }
+
+  async updateDealer(admin: AdminUser, id: string, input: Partial<Omit<DealerInput, 'voen'>>, ip?: string) {
+    const d = await this.db.dealer.findUnique({ where: { id } });
+    if (!d) throw new NotFoundException('Diler tapılmadı');
+    const updated = await this.db.dealer.update({ where: { id }, data: input });
+    // A changed phone number means OTPs go elsewhere from now on: end current sessions.
+    if (input.phone && input.phone !== d.phone) await this.sessions.revokeDealer(id);
+    await this.audit.record(this.actor(admin, ip), 'dealer.updated', { dealerId: id, name: d.name, fields: Object.keys(input) });
+    return { id: updated.id };
+  }
+
+  /** Blocks sign-in immediately, ends sessions and releases the dealer's active reservations. */
+  async blockDealer(admin: AdminUser, id: string, reason: string, ip?: string) {
+    const d = await this.db.dealer.findUnique({ where: { id } });
+    if (!d) throw new NotFoundException('Diler tapılmadı');
+    if (!d.active) throw new ConflictException('Diler artıq bloklanıb');
+    const released = await this.db.$transaction(async (tx) => {
+      await tx.dealer.update({ where: { id }, data: { active: false, blockedAt: new Date(), blockedReason: reason, blockedById: admin.id } });
+      const active = await tx.reservation.findMany({ where: { dealerId: id, status: 'ACTIVE' }, select: { id: true, carId: true } });
+      for (const r of active) {
+        await tx.reservation.update({ where: { id: r.id }, data: { status: 'CANCELLED', decidedAt: new Date(), decidedById: admin.id, note: 'Diler bloklandı' } });
+        await tx.car.updateMany({ where: { id: r.carId, status: 'RESERVED' }, data: { status: 'AVAILABLE' } });
+      }
+      return active.length;
+    });
+    await this.sessions.revokeDealer(id);
+    await this.db.loginChallenge.updateMany({ where: { dealerId: id, consumedAt: null }, data: { consumedAt: new Date() } });
+    await this.audit.record(this.actor(admin, ip), 'dealer.blocked', { dealerId: id, name: d.name, reason, releasedReservations: released });
+    return { ok: true, releasedReservations: released };
+  }
+
+  async unblockDealer(admin: AdminUser, id: string, ip?: string) {
+    const d = await this.db.dealer.findUnique({ where: { id } });
+    if (!d) throw new NotFoundException('Diler tapılmadı');
+    if (d.active) throw new ConflictException('Diler bloklanmayıb');
+    await this.db.dealer.update({ where: { id }, data: { active: true, blockedAt: null, blockedReason: null, blockedById: null, failedLogins: 0, lockedUntil: null } });
+    await this.audit.record(this.actor(admin, ip), 'dealer.unblocked', { dealerId: id, name: d.name, previousReason: d.blockedReason });
+    return { ok: true };
+  }
+
+  async resetPassword(admin: AdminUser, id: string, ip?: string) {
+    const d = await this.db.dealer.findUnique({ where: { id } });
+    if (!d) throw new NotFoundException('Diler tapılmadı');
+    const t = await this.issueTempPassword();
+    await this.db.dealer.update({ where: { id }, data: { passwordHash: t.hash, mustChangePassword: true, tempPasswordExpiresAt: t.expires, failedLogins: 0, lockedUntil: null } });
+    await this.sessions.revokeDealer(id);
+    await this.audit.record(this.actor(admin, ip), 'dealer.password_reset', { dealerId: id, name: d.name });
+    return { voen: d.voen, name: d.name, tempPassword: t.pw, tempPasswordExpiresAt: t.expires };
+  }
+
+  // ---------- Admin users ----------
+  admins() {
+    return this.db.adminUser.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, role: true, permissions: true, active: true, createdAt: true } });
+  }
+
+  /** Only a super admin can create or promote super admins, and nobody can grant permissions they do not hold. */
+  private checkGrant(admin: AdminUser, role: AdminRole | undefined, permissions: Permission[] | undefined) {
+    if (role === 'SUPER_ADMIN' && admin.role !== 'SUPER_ADMIN') throw new ForbiddenException('Super admin rolunu yalnız super admin verə bilər');
+    if (admin.role !== 'SUPER_ADMIN' && permissions?.some((p) => !admin.permissions.includes(p))) throw new ForbiddenException('Özünüzdə olmayan icazəni verə bilməzsiniz');
+  }
+
+  async createAdmin(admin: AdminUser, input: { name: string; email: string; role: AdminRole; permissions: Permission[] }, ip?: string) {
+    this.checkGrant(admin, input.role, input.permissions);
+    const email = input.email.toLowerCase();
+    if (await this.db.adminUser.findUnique({ where: { email } })) throw new ConflictException('Bu e-poçt artıq mövcuddur');
+    const a = await this.db.adminUser.create({ data: { ...input, email } });
+    await this.audit.record(this.actor(admin, ip), 'admin.created', { adminId: a.id, email, role: a.role, permissions: a.permissions });
+    return a;
+  }
+
+  async updateAdmin(admin: AdminUser, id: string, input: { name?: string; role?: AdminRole; permissions?: Permission[]; active?: boolean }, ip?: string) {
+    this.checkGrant(admin, input.role, input.permissions);
+    const target = await this.db.adminUser.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('İstifadəçi tapılmadı');
+    if (target.role === 'SUPER_ADMIN' && admin.role !== 'SUPER_ADMIN') throw new ForbiddenException('Super admini yalnız super admin dəyişə bilər');
+    if (id === admin.id && (input.active === false || (input.role && input.role !== admin.role))) throw new BadRequestException('Öz hesabınızın rolunu və ya statusunu dəyişə bilməzsiniz');
+    const a = await this.db.adminUser.update({ where: { id }, data: input });
+    if (input.active === false) await this.db.session.updateMany({ where: { adminId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.audit.record(this.actor(admin, ip), 'admin.updated', { adminId: id, ...input });
+    return a;
+  }
+
+  // ---------- Stock ----------
+  async stock(filter: { status?: CarStatus; tier?: number; q?: string }) {
+    const now = new Date();
+    const where: Prisma.CarWhereInput = { status: filter.status ?? { in: ['AVAILABLE', 'RESERVED', 'SOLD'] } };
+    if (filter.q) where.OR = [{ vin: { contains: filter.q, mode: 'insensitive' } }, { model: { contains: filter.q, mode: 'insensitive' } }, { brand: { contains: filter.q, mode: 'insensitive' } }];
+    const cars = await this.db.car.findMany({
+      where, orderBy: { arrivalDate: 'asc' }, take: 1000,
+      include: { reservations: { where: { status: 'ACTIVE' }, include: { dealer: { select: { name: true } } } }, sale: { include: { dealer: { select: { name: true } } } } },
+    });
+    return cars
+      .map((c) => {
+        const age = ageInDays(c.arrivalDate, now);
+        return {
+          id: c.id, vin: c.vin, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
+          arrivalDate: c.arrivalDate, price: Number(c.price), status: c.status, age, tier: tierForAge(age)?.id ?? null,
+          dealer: c.reservations[0]?.dealer.name ?? c.sale?.dealer.name ?? null,
+        };
+      })
+      .filter((c) => (filter.tier ? c.tier === filter.tier : true));
+  }
+
+  async stockSummary() {
+    const now = new Date();
+    const cars = await this.db.car.findMany({ where: { status: { in: ['AVAILABLE', 'RESERVED'] }, arrivalDate: { lte: arrivalCutoff(MIN_FREE_STOCK_AGE, now) } }, select: { arrivalDate: true, price: true, status: true } });
+    const byTier: Record<number, number> = { 90: 0, 80: 0, 70: 0, 60: 0 };
+    let value = 0;
+    for (const c of cars) { const t = tierForAge(ageInDays(c.arrivalDate, now)); if (t) byTier[t.id]++; value += Number(c.price); }
+    const [sold, lastImport] = await Promise.all([
+      this.db.sale.count({ where: { period: periodOf(now) } }),
+      this.db.importBatch.findFirst({ orderBy: { createdAt: 'desc' } }),
+    ]);
+    return {
+      available: cars.filter((c) => c.status === 'AVAILABLE').length,
+      reserved: cars.filter((c) => c.status === 'RESERVED').length,
+      soldThisMonth: sold, value, byTier,
+      lastImport: lastImport && { at: lastImport.createdAt, fileName: lastImport.fileName, mode: lastImport.mode, added: lastImport.added, updated: lastImport.updated, removed: lastImport.removed },
+    };
+  }
+
+  auditLog(limit: number) {
+    return this.db.auditLog.findMany({ orderBy: { at: 'desc' }, take: Math.min(limit, 500) });
+  }
+}

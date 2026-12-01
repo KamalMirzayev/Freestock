@@ -1,0 +1,154 @@
+import { BadRequestException, Body, ForbiddenException, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { AdminGuard, CurrentSession, InternalNetworkGuard, RequirePermission } from '../auth/guards';
+import { LoadedSession } from '../auth/session.service';
+import { POLICY } from '../common/config';
+import { clientIp, parse, Req } from '../common/http';
+import { periodOf } from '../common/time';
+import { StockImportService } from '../stock/stock-import.service';
+import { AdminNetworkService } from './admin-network.service';
+import { AdminService } from './admin.service';
+
+const phone = z.string().trim().regex(/^\+?994\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Telefon +994 XX XXX XX XX formatında olmalıdır');
+const DealerCreate = z.object({
+  name: z.string().trim().min(2).max(120),
+  voen: z.string().trim().regex(/^\d{10}$/, 'VÖEN 10 rəqəm olmalıdır'),
+  contactName: z.string().trim().min(2).max(120),
+  phone,
+  accountManagerId: z.string().uuid(),
+});
+const DealerUpdate = DealerCreate.omit({ voen: true }).partial();
+const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW'] as const;
+const AdminCreate = z.object({
+  name: z.string().trim().min(2).max(120), email: z.string().trim().email(),
+  role: z.enum(['ACCOUNT_MANAGER', 'SUPER_ADMIN']), permissions: z.array(z.enum(PERMS)).max(PERMS.length).default([]),
+});
+const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active: z.boolean().optional() });
+
+@Controller('admin')
+@UseGuards(InternalNetworkGuard, AdminGuard)
+export class AdminController {
+  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService) {}
+
+  @Get('reservations')
+  reservations(@Query('status') status = 'ACTIVE') {
+    return this.svc.reservations(parse(z.enum(['ACTIVE', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED']), status));
+  }
+
+  @Post('reservations/:id/approve')
+  @HttpCode(200)
+  @RequirePermission('RESERVATIONS_DECIDE')
+  approve(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.approve(s.admin!, id, clientIp(req));
+  }
+
+  @Post('reservations/:id/reject')
+  @HttpCode(200)
+  @RequirePermission('RESERVATIONS_DECIDE')
+  reject(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const { note } = parse(z.object({ note: z.string().trim().max(500).optional() }), body ?? {});
+    return this.svc.reject(s.admin!, id, note, clientIp(req));
+  }
+
+  @Get('sales')
+  sales(@Query('period') period?: string) {
+    return this.svc.sales(parse(z.string().regex(/^\d{4}-\d{2}$/), period ?? periodOf(new Date())));
+  }
+
+  @Get('dealers')
+  dealers() { return this.svc.dealers(); }
+
+  @Post('dealers')
+  @RequirePermission('DEALERS_MANAGE')
+  createDealer(@Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.createDealer(s.admin!, parse(DealerCreate, body), clientIp(req));
+  }
+
+  @Patch('dealers/:id')
+  @RequirePermission('DEALERS_MANAGE')
+  updateDealer(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.updateDealer(s.admin!, id, parse(DealerUpdate, body), clientIp(req));
+  }
+
+  @Post('dealers/:id/reset-password')
+  @HttpCode(200)
+  @RequirePermission('DEALERS_MANAGE')
+  reset(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.resetPassword(s.admin!, id, clientIp(req));
+  }
+
+  @Post('dealers/:id/block')
+  @HttpCode(200)
+  @RequirePermission('DEALERS_BLOCK')
+  block(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const { reason } = parse(z.object({ reason: z.string().trim().min(3, 'Səbəb yazın').max(500) }), body);
+    return this.svc.blockDealer(s.admin!, id, reason, clientIp(req));
+  }
+
+  @Post('dealers/:id/unblock')
+  @HttpCode(200)
+  @RequirePermission('DEALERS_BLOCK')
+  unblock(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.unblockDealer(s.admin!, id, clientIp(req));
+  }
+
+  @Get('admins')
+  admins() { return this.svc.admins(); }
+
+  @Post('admins')
+  @RequirePermission('USERS_MANAGE')
+  createAdmin(@Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.createAdmin(s.admin!, parse(AdminCreate, body), clientIp(req));
+  }
+
+  @Patch('admins/:id')
+  @RequirePermission('USERS_MANAGE')
+  updateAdmin(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.updateAdmin(s.admin!, id, parse(AdminUpdate, body), clientIp(req));
+  }
+
+  @Get('stock')
+  stock(@Query('status') status?: string, @Query('tier') tier?: string, @Query('q') q?: string) {
+    return this.svc.stock({
+      status: status ? parse(z.enum(['AVAILABLE', 'RESERVED', 'SOLD', 'REMOVED']), status) : undefined,
+      tier: tier ? parse(z.coerce.number().refine((n) => [90, 80, 70, 60].includes(n)), tier) : undefined,
+      q: q ? parse(z.string().trim().max(50), q) : undefined,
+    });
+  }
+
+  @Get('stock/summary')
+  summary() { return this.svc.stockSummary(); }
+
+  @Post('stock/import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: POLICY.importMaxBytes, files: 1 } }))
+  @RequirePermission('STOCK_IMPORT')
+  async import(@UploadedFile() file: Express.Multer.File | undefined, @Body('mode') mode: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    if (!file) throw new BadRequestException('Fayl seçilməyib');
+    if (!/\.xlsx$/i.test(file.originalname)) throw new BadRequestException('Yalnız .xlsx faylı qəbul olunur');
+    const m = parse(z.enum(['FULL', 'DAILY']), mode ?? 'DAILY');
+    if (m === 'FULL' && s.admin!.role !== 'SUPER_ADMIN') throw new ForbiddenException('Tam yükləməni yalnız super admin edə bilər');
+    return this.importer.import(s.admin!, file.originalname, file.buffer, m, clientIp(req));
+  }
+
+  @Get('network')
+  networkList(@Req() req: Request) { return this.network.list(clientIp(req)); }
+
+  @Post('network')
+  @RequirePermission('NETWORK_MANAGE')
+  networkAdd(@Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const { cidr, label } = parse(z.object({ cidr: z.string().trim().min(3).max(50), label: z.string().trim().min(2).max(80) }), body);
+    return this.network.add(s.admin!, cidr, label, clientIp(req));
+  }
+
+  @Delete('network/:id')
+  @RequirePermission('NETWORK_MANAGE')
+  networkRemove(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.network.remove(s.admin!, id, clientIp(req));
+  }
+
+  @Get('audit')
+  @RequirePermission('AUDIT_VIEW')
+  audit(@Query('limit') limit = '200') { return this.svc.auditLog(parse(z.coerce.number().int().min(1).max(500), limit)); }
+}

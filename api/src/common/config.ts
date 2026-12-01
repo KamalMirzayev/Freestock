@@ -1,0 +1,65 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(3000),
+  DATABASE_URL: z.string().min(1),
+  /** Secret used to HMAC session tokens and OTP codes. 32+ random bytes. */
+  APP_SECRET: z.string().min(32, 'APP_SECRET must be at least 32 characters'),
+  PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+  COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+
+  // SMS
+  SMS_PROVIDER: z.enum(['console', 'softline']).default('console'),
+  SMS_URL: z.string().url().default('https://gw.soft-line.az/sendsms'),
+  SMS_USERNAME: z.string().optional(),
+  SMS_API_KEY: z.string().optional(),
+  SMS_SENDER: z.string().optional(),
+
+  // Microsoft 365 / Entra ID (admin sign-in)
+  ENTRA_TENANT_ID: z.string().optional(),
+  ENTRA_CLIENT_ID: z.string().optional(),
+  ENTRA_CLIENT_SECRET: z.string().optional(),
+  /**
+   * Networks that can always reach the admin panel (comma-separated CIDRs), in addition to the
+   * allow-list super admins manage in the panel. Keeps a way in if the panel list is misconfigured.
+   */
+  ADMIN_BOOTSTRAP_CIDRS: z.string().default('10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32'),
+  /** Development-only admin login without Microsoft 365. Refused when NODE_ENV=production. */
+  ADMIN_DEV_LOGIN: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+});
+
+export type AppConfig = z.infer<typeof schema>;
+
+export function loadConfig(env = process.env): AppConfig {
+  const cfg = schema.parse(env);
+  if (cfg.NODE_ENV === 'production') {
+    if (cfg.ADMIN_DEV_LOGIN) throw new Error('ADMIN_DEV_LOGIN must be false in production');
+    if (!cfg.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
+    if (cfg.SMS_PROVIDER === 'console') throw new Error('SMS_PROVIDER=console is not allowed in production');
+    if (!cfg.SMS_USERNAME || !cfg.SMS_API_KEY || !cfg.SMS_SENDER) throw new Error('SMS_USERNAME, SMS_API_KEY and SMS_SENDER are required');
+    if (!cfg.SMS_URL.startsWith('https://')) throw new Error('SMS_URL must use https');
+    if (!cfg.ENTRA_TENANT_ID || !cfg.ENTRA_CLIENT_ID || !cfg.ENTRA_CLIENT_SECRET)
+      throw new Error('ENTRA_* settings are required in production');
+  }
+  return cfg;
+}
+
+export const config = loadConfig();
+
+/** Security policy constants. */
+export const POLICY = {
+  maxFailedLogins: 5,
+  lockMinutes: 15,
+  otpTtlSec: 180,
+  otpMaxAttempts: 3,
+  otpResendSec: 60,
+  otpMaxSendsPerChallenge: 5,
+  challengeTtlMin: 10,
+  tempPasswordHours: 24,
+  sessionIdleMin: 30,
+  sessionAbsoluteHours: 12,
+  reservationHours: 48,
+  maxActiveReservations: 2,
+  importMaxBytes: 5 * 1024 * 1024,
+} as const;
