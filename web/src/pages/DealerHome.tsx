@@ -7,7 +7,7 @@ import { PasswordRules } from './DealerAuth';
 
 interface Announcement {
   id: string; title: string; body: string; createdAt: string; readAt: string | null;
-  cars: { brand: string; model: string; year: number; age: number; open: boolean; sold: boolean; price: number | null; promo1Price: number | null; promo2Price: number | null; previousPromo2Price: number | null }[];
+  cars: { brand: string; model: string; trim: string; year: number; age: number; open: boolean; sold: boolean; price: number | null; promo1Price: number | null; promo2Price: number | null; previousPromo2Price: number | null }[];
 }
 
 export default function DealerHome({ voen }: { voen: string }) {
@@ -31,7 +31,7 @@ export default function DealerHome({ voen }: { voen: string }) {
 
   const reserve = async (c: OpenCar) => {
     setBusy(c.id);
-    try { await api.post('/dealer/reservations', { carId: c.id }); toast(`${c.model} ${cat?.reservations.hours} saatlıq rezerv edildi. Account menecer təsdiqini gözləyir.`); setConfirm(null); await load(); }
+    try { await api.post('/dealer/reservations', { carId: c.id }); toast(`${c.model}${c.trim ? ' ' + c.trim : ''} ${cat?.reservations.hours} saatlıq rezerv edildi. Account menecer təsdiqini gözləyir.`); setConfirm(null); await load(); }
     catch (e) { toast((e as Error).message); await load(); }
     finally { setBusy(null); }
   };
@@ -48,7 +48,7 @@ export default function DealerHome({ voen }: { voen: string }) {
   const filtered = useMemo(() => {
     if (!cat) return [];
     const s = q.trim().toLowerCase();
-    return cat.tiers.map((t) => ({ ...t, cars: s ? t.cars.filter((c) => `${c.brand} ${c.model}`.toLowerCase().includes(s)) : t.cars }));
+    return cat.tiers.map((t) => ({ ...t, cars: s ? t.cars.filter((c) => `${c.brand} ${c.model} ${c.trim}`.toLowerCase().includes(s)) : t.cars }));
   }, [cat, q]);
 
   if (!cat) return <><Top /><Spinner /></>;
@@ -123,7 +123,7 @@ export default function DealerHome({ voen }: { voen: string }) {
       <Modal open={!!confirm} onClose={() => setConfirm(null)}>
         {confirm && <form method="dialog" onSubmit={(e) => { e.preventDefault(); reserve(confirm); }}>
           <h2 style={{ fontSize: 22 }}>Rezervi təsdiqləyin</h2>
-          <p style={{ margin: 0 }}><b>{confirm.brand} {confirm.model}</b> · {confirm.year} · {confirm.color} · {confirm.age} gün stokda</p>
+          <p style={{ margin: 0 }}><b>{confirm.brand} {confirm.model}</b>{confirm.trim && <> · {confirm.trim}</>} · {confirm.year} · {confirm.color} · {confirm.age} gün stokda</p>
           <PriceTable c={confirm} />
           <p className="hint">Rezerv {cat.reservations.hours} saat qüvvədədir. Bu müddətdə account menecer satışı təsdiqləməsə, maşın avtomatik olaraq yenidən açılır.</p>
           <div className="acts"><button type="button" className="btn ghost" onClick={() => setConfirm(null)}>Ləğv et</button><button className="btn" disabled={!!busy}>Rezerv et</button></div>
@@ -140,7 +140,7 @@ export default function DealerHome({ voen }: { voen: string }) {
               <p style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{a.body}</p>
               {a.cars.map((c, i) => (
                 <div key={i} style={{ fontSize: 14, display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: '1px solid var(--line)', paddingTop: 6 }}>
-                  <span>{c.brand} {c.model} · {c.year}</span>
+                  <span>{c.brand} {c.model}{c.trim ? ` ${c.trim}` : ''} · {c.year}</span>
                   <span>{c.sold ? 'Satılıb' : c.promo2Price ? <>{c.previousPromo2Price && <s className="hint" style={{ display: 'inline' }}>{money(c.previousPromo2Price)}</s>} <b>{money(c.promo2Price)}</b></> : 'Bölmə kilidlidir'}</span>
                 </div>
               ))}
@@ -161,6 +161,7 @@ function Card({ c, full, busy, onReserve }: { c: OpenCar; full: boolean; busy: b
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="meta">{c.brand} · {c.year}</span><span className="age">{c.age} gün</span></div>
       <CarPhoto c={c} />
       <h3>{c.model}</h3>
+      {c.trim && <div className="trim">{c.trim}</div>}
       <div className="meta">{c.color} · {c.mileageKm} km · VIN …{c.vinTail}</div>
       <div className="slot">
         {c.status === 'RESERVED_BY_ME' && c.reservationExpiresAt && <span className="tag res">Rezervinizdə · {left(c.reservationExpiresAt)} qalıb</span>}
@@ -193,6 +194,7 @@ function Frozen({ c, t }: { c: LockedCar; t: TierBlock }) {
       <div style={{ display: 'flex', justifyContent: 'space-between' }}><span className="meta">{c.brand} · {c.year}</span><span className="age">{c.age} gün</span></div>
       <CarPhoto c={c} />
       <h3>{c.model}</h3>
+      {c.trim && <div className="trim">{c.trim}</div>}
       <div className="meta">{c.color}</div>
       <div className="slot" />
       <div className="row"><span className="price">••• ₼</span></div>

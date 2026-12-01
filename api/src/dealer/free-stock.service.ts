@@ -46,12 +46,12 @@ export class FreeStockService {
       const bucket = tiers.find((t) => t.id === tier.id)!;
       if (!bucket.open) {
         // Locked tiers: no id, VIN or price leaves the server.
-        bucket.cars.push({ brand: c.brand, model: c.model, year: c.year, color: c.color, age, locked: true, photoUrl: photoFor(c.brand, c.model, c.year) });
+        bucket.cars.push({ brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, age, locked: true, photoUrl: photoFor(c.brand, c.model, c.year) });
         continue;
       }
       const res = c.reservations[0];
       bucket.cars.push({
-        id: c.id, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
+        id: c.id, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm,
         vinTail: c.vin.slice(-6), age, photoUrl: photoFor(c.brand, c.model, c.year),
         price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price),
         previousPromo2Price: c.previousPrice ? Number(c.previousPrice) : null,
@@ -65,7 +65,7 @@ export class FreeStockService {
       progress,
       monthSales,
       unreadAnnouncements,
-      reservations: { active: mine.length, max: POLICY.maxActiveReservations, hours: POLICY.reservationHours, items: mine.map((r) => ({ id: r.id, carId: r.carId, model: `${r.car.brand} ${r.car.model}`, expiresAt: r.expiresAt })) },
+      reservations: { active: mine.length, max: POLICY.maxActiveReservations, hours: POLICY.reservationHours, items: mine.map((r) => ({ id: r.id, carId: r.carId, model: [r.car.brand, r.car.model, r.car.trim].filter(Boolean).join(' '), expiresAt: r.expiresAt })) },
       tiers,
     };
   }

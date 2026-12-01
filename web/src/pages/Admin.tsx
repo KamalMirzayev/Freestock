@@ -76,8 +76,8 @@ export default function Admin({ me }: { me: AdminMe }) {
 }
 
 // ---------------- Reservations ----------------
-interface Res { id: string; status: string; createdAt: string; expiresAt: string; decidedAt?: string; decidedBy?: string; note?: string; dealer: { name: string }; ageAtReserve: number; tier: TierId | null; car: { vin: string; brand: string; model: string; year: number; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null } }
-interface Sale { id: string; soldAt: string; dealer: string; ageAtSale: number; dealerPrice: number; car: { vin: string; brand: string; model: string } }
+interface Res { id: string; status: string; createdAt: string; expiresAt: string; decidedAt?: string; decidedBy?: string; note?: string; dealer: { name: string }; ageAtReserve: number; tier: TierId | null; car: { vin: string; brand: string; model: string; trim: string; year: number; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null } }
+interface Sale { id: string; soldAt: string; dealer: string; ageAtSale: number; dealerPrice: number; car: { vin: string; brand: string; model: string; trim: string } }
 
 function Reservations({ me, onChange }: { me: AdminMe; onChange: () => void }) {
   useTick(30_000);
@@ -108,7 +108,7 @@ function Reservations({ me, onChange }: { me: AdminMe; onChange: () => void }) {
           <tbody>{list.map((r) => (
             <tr key={r.id}>
               <td data-l="Diler"><b>{r.dealer.name}</b></td>
-              <td data-l="Maşın">{r.car.brand} {r.car.model} · {r.car.year}<br /><span className="mono hint">{r.car.vin}</span></td>
+              <td data-l="Maşın">{r.car.brand} {r.car.model} {r.car.trim} · {r.car.year}<br /><span className="mono hint">{r.car.vin}</span></td>
               <td className="n" data-l="Yaş">{r.ageAtReserve} gün</td>
               <td data-l="Bölmə">{r.tier ? TIER_LABEL[r.tier] : '—'}</td>
               <td className="n" data-l="Promo 2">{money(r.car.promo2Price)}</td>
@@ -124,7 +124,7 @@ function Reservations({ me, onChange }: { me: AdminMe; onChange: () => void }) {
       <h2 style={{ fontSize: 22, margin: '32px 0 10px' }}>Bu ayın satışları</h2>
       {!sales ? <Spinner /> : !sales.length ? <div className="empty">Bu ay hələ satış yoxdur</div> : (
         <div className="scroll"><table className="stack"><thead><tr><th>Tarix</th><th>Diler</th><th>Maşın</th><th>Yaş</th><th>Diler qiyməti</th></tr></thead>
-          <tbody>{sales.map((s) => <tr key={s.id}><td className="n" data-l="Tarix">{dt(s.soldAt)}</td><td data-l="Diler">{s.dealer}</td><td data-l="Maşın">{s.car.brand} {s.car.model} <span className="mono hint">{s.car.vin}</span></td><td className="n" data-l="Yaş">{s.ageAtSale} gün</td><td className="n" data-l="Qiymət">{money(s.dealerPrice)}</td></tr>)}</tbody></table></div>
+          <tbody>{sales.map((s) => <tr key={s.id}><td className="n" data-l="Tarix">{dt(s.soldAt)}</td><td data-l="Diler">{s.dealer}</td><td data-l="Maşın">{s.car.brand} {s.car.model} {s.car.trim} <span className="mono hint">{s.car.vin}</span></td><td className="n" data-l="Yaş">{s.ageAtSale} gün</td><td className="n" data-l="Qiymət">{money(s.dealerPrice)}</td></tr>)}</tbody></table></div>
       )}
       <Modal open={!!reject} onClose={() => setReject(null)}>
         {reject && <form onSubmit={async (e) => { e.preventDefault(); const note = String(new FormData(e.currentTarget).get('note') || ''); if (await act(() => api.post(`/admin/reservations/${reject.id}/reject`, { note: note || undefined }), 'Rezerv rədd edildi, maşın yenidən açıqdır')) { setReject(null); refresh(); } }}>
@@ -223,7 +223,7 @@ function Dealers({ me }: { me: AdminMe }) {
 }
 
 // ---------------- Stock ----------------
-interface CarRow { id: string; vin: string; brand: string; model: string; year: number; color: string; arrivalDate: string; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null; previousPromo2Price: number | null; status: string; age: number; tier: TierId | null; dealer: string | null }
+interface CarRow { id: string; vin: string; brand: string; model: string; trim: string; year: number; color: string; arrivalDate: string; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null; previousPromo2Price: number | null; status: string; age: number; tier: TierId | null; dealer: string | null }
 interface Summary { available: number; reserved: number; soldThisMonth: number; value: number; byTier: Record<TierId, number>; lastImport: { at: string; fileName: string; mode: string; added: number; updated: number; removed: number } | null }
 const STATUS: Record<string, [string, string]> = { AVAILABLE: ['Açıq', 'tag'], RESERVED: ['Rezerv', 'tag res'], SOLD: ['Satılıb', 'tag sold'], REMOVED: ['Stokdan çıxıb', 'tag'] };
 
@@ -260,7 +260,7 @@ function Stock({ me }: { me: AdminMe }) {
         <div className="rule" style={{ marginBottom: 24, display: 'grid', gap: 10 }}>
           <h3 style={{ fontSize: 18 }}>Excel ilə stok yükləmə</h3>
           <p>{sum?.lastImport ? <>Son yükləmə: {dt(sum.lastImport.at)} · {sum.lastImport.fileName} · {sum.lastImport.added} yeni, {sum.lastImport.updated} yenilənən{sum.lastImport.removed ? `, ${sum.lastImport.removed} çıxarılan` : ''}.</> : 'Hələ yükləmə edilməyib.'}</p>
-          <p>Sütunlar: <b>VIN, Marka, Model, İstehsal ili, Rəng, Anbara giriş tarixi</b> (və ya <b>Stokda qalma günü</b>), <b>Satış qiyməti, Promo 1, Promo 3</b>. Promo 2 avtomatik hesablanır (Promo 1 − 1%). Eyni VIN yenidən yüklənəndə məlumatlar yenilənir.</p>
+          <p>Sütunlar: <b>VIN, Marka, Model, Komplektasiya, İstehsal ili, Rəng, Anbara giriş tarixi</b> (və ya <b>Stokda qalma günü</b>), <b>Satış qiyməti, Promo 1, Promo 3</b>. Marka: Toyota, Mazda, Mitsubishi və ya BYD. Promo 2 avtomatik hesablanır (Promo 1 − 1%). Eyni VIN yenidən yüklənəndə məlumatlar yenilənir.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <select className="sel" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Yükləmə növü">
               <option value="DAILY">Gündəlik: əlavə et və yenilə</option>
@@ -280,7 +280,7 @@ function Stock({ me }: { me: AdminMe }) {
         <div className="legend">{tiers.map((t, i) => <span key={t}><i style={{ background: col[i] }} />{TIER_LABEL[t]}</span>)}</div>
       </>}
       <div className="filters">
-        <input className="sel" placeholder="VIN, marka və ya model" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
+        <input className="sel" placeholder="VIN, marka, model və ya komplektasiya" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
         <select className="sel" value={tier} onChange={(e) => setTier(e.target.value)} aria-label="Bölmə"><option value="">Bütün bölmələr</option>{tiers.map((t) => <option key={t} value={t}>{TIER_LABEL[t]}</option>)}</select>
         <select className="sel" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">Aktiv stok</option><option value="AVAILABLE">Açıq</option><option value="RESERVED">Rezerv</option><option value="SOLD">Satılıb</option><option value="REMOVED">Stokdan çıxıb</option></select>
       </div>
@@ -288,7 +288,7 @@ function Stock({ me }: { me: AdminMe }) {
         <div className="scroll"><table className="stack"><thead><tr><th>Maşın</th><th>VIN</th><th>Stokda</th><th>Satış</th><th>Promo 1</th><th>Promo 2</th>{cost && <th>Promo 3</th>}<th>Status</th><th /></tr></thead>
           <tbody>{list.map((c) => (
             <tr key={c.id}>
-              <td data-l="Maşın"><b>{c.brand} {c.model}</b> · {c.year}<br /><span className="hint">{c.color}</span></td>
+              <td data-l="Maşın"><b>{c.brand} {c.model}</b> · {c.year}<br /><span className="hint">{[c.trim, c.color].filter(Boolean).join(' · ')}</span></td>
               <td className="n mono" data-l="VIN">{c.vin}</td>
               <td className="n" data-l="Stokda">{c.age} gün<br /><span className="hint">{c.tier ? TIER_LABEL[c.tier] : '60 gündən az'}</span></td>
               <td className="n" data-l="Satış">{money(c.price)}</td>
@@ -307,7 +307,7 @@ function Stock({ me }: { me: AdminMe }) {
           const body = { price: Number(f.price), promo1Price: Number(f.promo1Price), ...(cost ? { promo3Price: Number(f.promo3Price) } : {}) };
           if (await act(() => api.patch(`/admin/stock/${price.id}/prices`, body), 'Qiymətlər yeniləndi')) { setPrice(null); reload(); }
         }}>
-          <h2 style={{ fontSize: 22 }}>{price.brand} {price.model}</h2>
+          <h2 style={{ fontSize: 22 }}>{price.brand} {price.model} {price.trim}</h2>
           <p className="hint mono">{price.vin}</p>
           <label className="field">Satış qiyməti (salon), ₼<input name="price" type="number" min={1} step={1} required defaultValue={price.price} /></label>
           <label className="field">Promo 1 (müştəri üçün maksimum endirim), ₼<input name="promo1Price" type="number" min={1} step={1} required defaultValue={price.promo1Price} /></label>
@@ -364,7 +364,7 @@ function Photos({ me }: { me: AdminMe }) {
 }
 
 // ---------------- Announcements ----------------
-interface NewsRow { id: string; title: string; body: string; toAll: boolean; sms: boolean; createdBy: string; createdAt: string; cars: { brand: string; model: string; vin: string }[]; recipients: number; read: number }
+interface NewsRow { id: string; title: string; body: string; toAll: boolean; sms: boolean; createdBy: string; createdAt: string; cars: { brand: string; model: string; trim: string; vin: string }[]; recipients: number; read: number }
 
 function News({ me }: { me: AdminMe }) {
   const [list, reload] = useData<NewsRow[]>('/admin/announcements');
@@ -391,7 +391,7 @@ function News({ me }: { me: AdminMe }) {
             <h3 style={{ fontSize: 18 }}>{a.title}</h3>
             <p>{dt(a.createdAt)} · {a.createdBy} · {a.toAll ? 'bütün dilerlər' : `${a.recipients} diler`}{a.sms ? ' · SMS' : ''}</p>
             <p style={{ color: 'var(--ink)', margin: '8px 0', whiteSpace: 'pre-wrap' }}>{a.body}</p>
-            {a.cars.length > 0 && <p>{a.cars.map((c) => `${c.brand} ${c.model}`).join(', ')}</p>}
+            {a.cars.length > 0 && <p>{a.cars.map((c) => `${c.brand} ${c.model} ${c.trim}`.trim()).join(', ')}</p>}
             <p>Oxunub: {a.read} / {a.recipients}</p>
           </article>
         ))}</div>
@@ -402,7 +402,7 @@ function News({ me }: { me: AdminMe }) {
           <label className="field">Başlıq<input name="title" required minLength={3} maxLength={120} placeholder="Məs. Camry 2.5 Hybrid-ə əlavə endirim" /></label>
           <label className="field">Mətn<textarea name="body" required minLength={3} maxLength={2000} /></label>
           <label className="field">Maşınlar (istəyə görə, Ctrl ilə bir neçəsini seçin)
-            <select name="carIds" multiple size={6}>{cars?.filter((c) => c.tier).map((c) => <option key={c.id} value={c.id}>{c.brand} {c.model} · {c.age} gün · …{c.vin.slice(-6)}</option>)}</select>
+            <select name="carIds" multiple size={6}>{cars?.filter((c) => c.tier).map((c) => <option key={c.id} value={c.id}>{c.brand} {c.model} {c.trim} · {c.age} gün · …{c.vin.slice(-6)}</option>)}</select>
           </label>
           <label className="chk"><input type="checkbox" checked={toAll} onChange={(e) => setToAll(e.target.checked)} /><span>Bütün aktiv dilerlərə göndər</span></label>
           {!toAll && <label className="field">Dilerlər<select name="dealerIds" multiple size={6} required>{dealers?.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}

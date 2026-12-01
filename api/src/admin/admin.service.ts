@@ -42,7 +42,7 @@ export class AdminService {
     return list.map((r) => ({
       id: r.id, status: r.status, createdAt: r.createdAt, expiresAt: r.expiresAt, decidedAt: r.decidedAt, decidedBy: r.decidedBy?.name, note: r.note,
       dealer: r.dealer, ageAtReserve: r.ageAtReserve, tier: tierForAge(r.ageAtReserve)?.id ?? null,
-      car: { id: r.car.id, vin: r.car.vin, brand: r.car.brand, model: r.car.model, year: r.car.year, color: r.car.color, ...this.prices(admin, r.car) },
+      car: { id: r.car.id, vin: r.car.vin, brand: r.car.brand, model: r.car.model, trim: r.car.trim, year: r.car.year, color: r.car.color, ...this.prices(admin, r.car) },
     }));
   }
 
@@ -79,7 +79,7 @@ export class AdminService {
 
   async sales(period: string) {
     const list = await this.db.sale.findMany({ where: { period }, include: { car: true, dealer: { select: { name: true } } }, orderBy: { soldAt: 'desc' } });
-    return list.map((s) => ({ id: s.id, soldAt: s.soldAt, dealer: s.dealer.name, ageAtSale: s.ageAtSale, dealerPrice: Number(s.dealerPrice), car: { vin: s.car.vin, brand: s.car.brand, model: s.car.model } }));
+    return list.map((s) => ({ id: s.id, soldAt: s.soldAt, dealer: s.dealer.name, ageAtSale: s.ageAtSale, dealerPrice: Number(s.dealerPrice), car: { vin: s.car.vin, brand: s.car.brand, model: s.car.model, trim: s.car.trim } }));
   }
 
   // ---------- Dealers ----------
@@ -221,7 +221,7 @@ export class AdminService {
   async stock(admin: AdminUser, filter: { status?: CarStatus; tier?: number; q?: string }) {
     const now = new Date();
     const where: Prisma.CarWhereInput = { status: filter.status ?? { in: ['AVAILABLE', 'RESERVED', 'SOLD'] } };
-    if (filter.q) where.OR = [{ vin: { contains: filter.q, mode: 'insensitive' } }, { model: { contains: filter.q, mode: 'insensitive' } }, { brand: { contains: filter.q, mode: 'insensitive' } }];
+    if (filter.q) where.OR = [{ vin: { contains: filter.q, mode: 'insensitive' } }, { model: { contains: filter.q, mode: 'insensitive' } }, { trim: { contains: filter.q, mode: 'insensitive' } }, { brand: { contains: filter.q, mode: 'insensitive' } }];
     const cars = await this.db.car.findMany({
       where, orderBy: { arrivalDate: 'asc' }, take: 1000,
       include: { reservations: { where: { status: 'ACTIVE' }, include: { dealer: { select: { name: true } } } }, sale: { include: { dealer: { select: { name: true } } } } },
@@ -230,7 +230,7 @@ export class AdminService {
       .map((c) => {
         const age = ageInDays(c.arrivalDate, now);
         return {
-          id: c.id, vin: c.vin, brand: c.brand, model: c.model, year: c.year, color: c.color, mileageKm: c.mileageKm,
+          id: c.id, vin: c.vin, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm,
           arrivalDate: c.arrivalDate, ...this.prices(admin, c), status: c.status, age, tier: tierForAge(age)?.id ?? null,
           dealer: c.reservations[0]?.dealer.name ?? c.sale?.dealer.name ?? null,
         };

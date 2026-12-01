@@ -30,19 +30,20 @@ async function main() {
       create: { name: d.name, voen: d.voen, contactName: d.contactName, phone: d.phone, accountManagerId: am.id, passwordHash: await hash(d.pw), mustChangePassword: d.must, tempPasswordExpiresAt: d.must ? new Date(Date.now() + 864e5) : null },
     });
   }
-  const models: [string, string, number, string, number][] = [
-    ['Toyota', 'Camry 2.5 Hybrid', 2025, 'Ağ', 62000], ['Toyota', 'RAV4 Hybrid', 2025, 'Boz', 71000], ['BYD', 'Song Plus DM-i', 2025, 'Qara', 52000],
-    ['Toyota', 'Land Cruiser 300', 2024, 'Ağ', 178000], ['Honda', 'CR-V e:HEV', 2025, 'Gümüşü', 69000], ['Mazda', 'CX-60 PHEV', 2025, 'Qırmızı', 89000],
-    ['Toyota', 'Hilux Double Cab', 2025, 'Ağ', 68000], ['Mitsubishi', 'Outlander PHEV', 2025, 'Boz', 74000], ['Ford', 'Ranger Wildtrak', 2025, 'Mavi', 72000],
-    ['Subaru', 'Forester e-Boxer', 2025, 'Yaşıl', 61000], ['BYD', 'Seal U DM-i', 2025, 'Ağ', 58000], ['Toyota', 'Prado 250', 2025, 'Bej', 121000],
+  const models: [string, string, string, number, string, number][] = [
+    ['Toyota', 'Camry', 'Prestige', 2025, 'Ağ', 62000], ['Toyota', 'RAV4', 'Hybrid Comfort', 2025, 'Boz', 71000], ['BYD', 'Song Plus', 'DM-i Flagship', 2025, 'Qara', 52000],
+    ['Toyota', 'Land Cruiser 300', 'VX', 2024, 'Ağ', 178000], ['Mazda', 'CX-5', 'Active', 2025, 'Gümüşü', 52000], ['Mazda', 'CX-60', 'PHEV Takumi', 2025, 'Qırmızı', 89000],
+    ['Toyota', 'Hilux', 'Double Cab Adventure', 2025, 'Ağ', 68000], ['Mitsubishi', 'Outlander', 'PHEV Instyle', 2025, 'Boz', 74000], ['Mitsubishi', 'L200', 'Double Cab Intense', 2025, 'Mavi', 56000],
+    ['Mazda', 'CX-30', 'Supreme', 2025, 'Yaşıl', 44000], ['BYD', 'Seal U', 'DM-i Design', 2025, 'Ağ', 58000], ['Toyota', 'Land Cruiser Prado 250', 'Prestige', 2025, 'Bej', 121000],
   ];
   const ages = [134, 121, 112, 104, 97, 93, 91, 88, 86, 84, 81, 79, 77, 74, 71, 69, 67, 64, 62, 45];
   for (let i = 0; i < ages.length; i++) {
     const m = models[i % models.length];
     const vin = `DEMO${String(100000000000 + i * 7919).slice(-13)}`;
     const arrival = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - ages[i] * 864e5);
-    const prices = { price: m[4], promo1Price: Math.round(m[4] * 0.93), promo2Price: Math.round(Math.round(m[4] * 0.93) * 0.99), promo3Price: Math.round(m[4] * 0.85) };
-    await db.car.upsert({ where: { vin }, update: prices, create: { vin, brand: m[0], model: m[1], year: m[2], color: m[3], mileageKm: 5 + i * 3, arrivalDate: arrival, ...prices } });
+    const p = m[5];
+    const prices = { price: p, promo1Price: Math.round(p * 0.93), promo2Price: Math.round(Math.round(p * 0.93) * 0.99), promo3Price: Math.round(p * 0.85) };
+    await db.car.upsert({ where: { vin }, update: prices, create: { vin, brand: m[0], model: m[1], trim: m[2], year: m[3], color: m[4], mileageKm: 5 + i * 3, arrivalDate: arrival, ...prices } });
   }
   console.log('demo data seeded');
 }

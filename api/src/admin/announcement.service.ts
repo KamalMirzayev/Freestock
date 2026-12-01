@@ -40,11 +40,11 @@ export class AnnouncementService {
   async list() {
     const list = await this.db.announcement.findMany({
       orderBy: { createdAt: 'desc' }, take: 100,
-      include: { cars: { include: { car: { select: { brand: true, model: true, vin: true } } } }, recipients: { select: { readAt: true } } },
+      include: { cars: { include: { car: { select: { brand: true, model: true, trim: true, vin: true } } } }, recipients: { select: { readAt: true } } },
     });
     return list.map((a) => ({
       id: a.id, title: a.title, body: a.body, toAll: a.toAll, sms: a.sms, createdBy: a.createdBy, createdAt: a.createdAt,
-      cars: a.cars.map((c) => ({ brand: c.car.brand, model: c.car.model, vin: c.car.vin })),
+      cars: a.cars.map((c) => ({ brand: c.car.brand, model: c.car.model, trim: c.car.trim, vin: c.car.vin })),
       recipients: a.recipients.length, read: a.recipients.filter((r) => r.readAt).length,
     }));
   }
@@ -65,7 +65,7 @@ export class AnnouncementService {
         const tier = tierForAge(age);
         const open = !!tier && progress.open[tier.id] && car.status !== 'SOLD' && car.status !== 'REMOVED';
         return {
-          brand: car.brand, model: car.model, year: car.year, age, tier: tier?.id ?? null, open, sold: car.status === 'SOLD',
+          brand: car.brand, model: car.model, trim: car.trim, year: car.year, age, tier: tier?.id ?? null, open, sold: car.status === 'SOLD',
           price: open ? Number(car.price) : null, promo1Price: open ? Number(car.promo1Price) : null, promo2Price: open ? Number(car.promo2Price) : null,
           previousPromo2Price: open && car.previousPrice ? Number(car.previousPrice) : null,
         };

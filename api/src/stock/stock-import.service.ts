@@ -3,6 +3,7 @@ import { AdminUser, ImportMode, Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { AuditService } from '../audit/audit.service';
 import { arrivalCutoff } from '../common/time';
+import { BRANDS, canonicalBrand } from './brands';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Accepted column headers (Azerbaijani or English, case-insensitive). */
@@ -10,6 +11,7 @@ const COLUMNS: Record<string, string[]> = {
   vin: ['vin', 'şassi', 'sassi'],
   brand: ['marka', 'brend', 'brand', 'make'],
   model: ['model'],
+  trim: ['komplektasiya', 'komplektasiyası', 'kompl.', 'trim', 'grade', 'versiya'],
   year: ['il', 'istehsal ili', 'buraxılış ili', 'year'],
   color: ['rəng', 'reng', 'color', 'colour'],
   mileageKm: ['yürüş', 'yurus', 'yürüş (km)', 'km', 'mileage'],
@@ -21,13 +23,13 @@ const COLUMNS: Record<string, string[]> = {
   promo3Price: ['promo 3', 'promo3', 'promo 3 qiyməti'],
 };
 /** Columns that may be absent: promo 2 is computed; one of arrival date / days in stock is enough. */
-const OPTIONAL = new Set(['mileageKm', 'promo2Price', 'arrivalDate', 'daysInStock', 'color']);
+const OPTIONAL = new Set(['trim', 'mileageKm', 'promo2Price', 'arrivalDate', 'daysInStock', 'color']);
 
 /** Promo 2 is Promo 1 less 1%, rounded to whole manats. */
 export const promo2From = (promo1: number) => Math.round(promo1 * 0.99);
 
 export interface ImportRow {
-  vin: string; brand: string; model: string; year: number; color: string; mileageKm: number; arrivalDate: Date;
+  vin: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; arrivalDate: Date;
   price: number; promo1Price: number; promo2Price: number; promo3Price: number;
 }
 export interface RowError { row: number; message: string; warning?: boolean }
@@ -94,7 +96,7 @@ export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow
     const arrival = idx.arrivalDate && text(g('arrivalDate')) ? toDate(g('arrivalDate')) : Number.isInteger(days) && days >= 0 ? arrivalCutoff(days, today) : null;
     const promo1 = num(g('promo1Price'));
     const r: ImportRow = {
-      vin, brand: text(g('brand')), model: text(g('model')), year: num(g('year')), color: text(g('color')) || '—',
+      vin, brand: text(g('brand')), model: text(g('model')), trim: text(g('trim')).slice(0, 80), year: num(g('year')), color: text(g('color')) || '—',
       mileageKm: Math.round(num(g('mileageKm')) || 0), arrivalDate: arrival as Date,
       price: num(g('price')), promo1Price: promo1, promo2Price: promo2From(promo1), promo3Price: num(g('promo3Price')),
     };
@@ -102,6 +104,9 @@ export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow
     if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(r.vin)) return err('VIN düzgün deyil');
     if (seen.has(r.vin)) return err('VIN faylda təkrarlanır');
     if (!r.brand || !r.model) return err('Marka və ya model boşdur');
+    const brand = canonicalBrand(r.brand);
+    if (!brand) return err(`Marka dəstəklənmir: ${r.brand} (yalnız ${BRANDS.join(', ')})`);
+    r.brand = brand;
     if (!Number.isInteger(r.year) || r.year < 2000 || r.year > today.getFullYear() + 1) return err('İstehsal ili düzgün deyil');
     if (!r.arrivalDate || r.arrivalDate > today) return err('Anbara giriş tarixi / stokda qalma günü düzgün deyil');
     if (!(r.price > 0)) return err('Satış qiyməti düzgün deyil');
@@ -133,7 +138,7 @@ export class StockImportService {
       for (const r of rows) {
         const D = (n: number) => new Prisma.Decimal(n);
         const data = {
-          brand: r.brand, model: r.model, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate,
+          brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate,
           price: D(r.price), promo1Price: D(r.promo1Price), promo2Price: D(r.promo2Price), promo3Price: D(r.promo3Price),
         };
         if (existing.has(r.vin)) {

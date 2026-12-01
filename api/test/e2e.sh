@@ -67,6 +67,7 @@ check "network list" "$(code -b "$A" "$API/admin/network")" 200
 check "network add" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/network" -d '{"cidr":"203.0.113.0/24","label":"Ofis"}')" 201
 check "network bad cidr" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/network" -d '{"cidr":"999.1.1.1","label":"x"}')" 400
 check "promo1 above sale price rejected" "$(code -b "$A" "${H[@]}" -X PATCH "$API/admin/stock/$C3/prices" -d '{"price":1000,"promo1Price":2000}')" 400
+code -b "$A" "${H[@]}" -X PATCH "$API/admin/stock/$C3/prices" -d '{"price":52000,"promo1Price":48360}' >/dev/null  # start from a known price so the drop is a discount
 check "price discount" "$(code -b "$A" "${H[@]}" -X PATCH "$API/admin/stock/$C3/prices" -d '{"price":2000,"promo1Price":1000}')" 200
 grep -q '"promo2Price":990' "$D/out" && check "promo2 = promo1 - 1%" 1 1 || check "promo2 = promo1 - 1%" 0 1
 code -b "$L" "$API/admin/stock" >/dev/null; python3 -c "import json;a=json.load(open('$D/out'));assert all(c['promo3Price'] is None for c in a)" && check "promo3 hidden without COST_VIEW" 1 1

@@ -102,6 +102,8 @@ model Car {
   vin         String    @unique
   brand       String
   model       String
+  /** Komplektasiya (trim), e.g. "Prestige". Empty when not specified. */
+  trim        String    @default("")
   year        Int
   color       String
   mileageKm   Int       @default(0)

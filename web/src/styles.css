@@ -149,3 +149,5 @@ a{color:inherit}
 .prices dt{color:var(--mute)}.prices dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .prices dd.strong{font-weight:600}
 .prices.compact{padding-top:6px;border-top:1px solid var(--line)}
+
+.car .trim{font-size:13px;font-weight:500;color:var(--ink);margin-top:-4px}
