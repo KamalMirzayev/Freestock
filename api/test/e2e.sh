@@ -80,4 +80,11 @@ AID=$(python3 -c "import json;print(json.load(open('$D/out'))[0]['id'])")
 check "mark read" "$(code -b "$N" "${H[@]}" -X POST "$API/dealer/announcements/$AID/read")" 200
 check "dealer changes own password" "$(code -b "$N" -c "$N" "${H[@]}" -X POST "$API/auth/password" -d '{"currentPassword":"Yeni#Parol2026","newPassword":"Diger#Parol2027"}')" 200
 check "audit log" "$(code -b "$A" "$API/admin/audit")" 200
+check "analytics report" "$(code -b "$A" "$API/admin/reports")" 200
+python3 -c "import json;r=json.load(open('$D/out'));assert r['kpi']['sales']>=1 and any(d['sold'] for d in r['dealers'])" && check "report counts the approved sale" 1 1 || check "report counts the approved sale" 0 1
+check "limited admin cannot read reports" "$(code -b "$L" "$API/admin/reports")" 403
+check "report excel export" "$(curl -s -o "$D/r.xlsx" -w '%{content_type}' -b "$A" "$API/admin/reports/export")" "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+code -b "$A" "$API/admin/digest?all=1" >/dev/null; python3 -c "import json;r=json.load(open('$D/out'));assert len(r['byTier'])==4" && check "daily ageing summary" 1 1 || check "daily ageing summary" 0 1
+check "summary marked seen" "$(code -b "$A" "${H[@]}" -X POST "$API/admin/digest/seen")" 200
+code -b "$A" "$API/admin/digest" >/dev/null; [ "$(cat "$D/out")" = "" ] || [ "$(cat "$D/out")" = "null" ] && check "summary not shown again today" 1 1 || check "summary not shown again today" "$(cat "$D/out" | head -c 40)" empty
 echo "passed $pass, failed $fail"; rm -rf "$D"; [ "$fail" = 0 ]

@@ -4,6 +4,10 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminController } from './admin/admin.controller';
 import { PhotoController } from './photos/photo.controller';
+import { DigestController } from './reports/digest.controller';
+import { DigestService } from './reports/digest.service';
+import { ReportsController } from './reports/reports.controller';
+import { ReportsService } from './reports/reports.service';
 import { PhotoService } from './photos/photo.service';
 import { PhotoAutoService } from './photos/photo-auto.service';
 import { AdminNetworkService } from './admin/admin-network.service';
@@ -33,9 +37,11 @@ class HealthController {
 
 @Module({
   imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }])],
-  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController],
+  controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController, ReportsController, DigestController],
   providers: [
     PhotoService,
+    ReportsService,
+    DigestService,
     PhotoAutoService,
     PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService, AnnouncementService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

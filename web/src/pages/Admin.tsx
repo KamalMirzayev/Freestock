@@ -4,7 +4,7 @@ import { Brand, Modal, Spinner, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
 import { AdminMe, Permission, PERMISSIONS, TIER_LABEL, TierId, unlockText } from '../lib/types';
 
-type Tab = 'res' | 'dealers' | 'stock' | 'photos' | 'news' | 'users' | 'network' | 'audit' | 'rules';
+type Tab = 'res' | 'reports' | 'dealers' | 'stock' | 'photos' | 'news' | 'users' | 'network' | 'audit' | 'rules';
 const can = (me: AdminMe, p: Permission) => me.role === 'SUPER_ADMIN' || me.permissions.includes(p);
 
 /** Loads data and re-loads on demand; redirects to login when the admin session ends. */
@@ -36,6 +36,7 @@ export default function Admin({ me }: { me: AdminMe }) {
   const [pending, reloadPending] = useData<unknown[]>('/admin/reservations?status=ACTIVE');
   const tabs: [Tab, ReactNode, boolean][] = [
     ['res', <>Rezerv sorğuları{pending?.length ? <span className="badge">{pending.length}</span> : null}</>, true],
+    ['reports', 'Analitika', can(me, 'REPORTS_VIEW')],
     ['dealers', 'Dilerlər', true],
     ['stock', 'Stok', true],
     ['photos', 'Model şəkilləri', true],
@@ -46,6 +47,9 @@ export default function Admin({ me }: { me: AdminMe }) {
     ['rules', 'Qaydalar', true],
   ];
   const logout = async () => { await api.post('/admin/auth/logout').catch(() => {}); nav('/admin/login', { replace: true }); };
+  const [digest, setDigest] = useState<Digest | null>(null);
+  useEffect(() => { api.get<Digest | null>('/admin/digest').then((d) => d && setDigest(d)).catch(() => {}); }, []);
+  const closeDigest = () => { setDigest(null); api.post('/admin/digest/seen').catch(() => {}); };
 
   return (
     <>
@@ -53,6 +57,7 @@ export default function Admin({ me }: { me: AdminMe }) {
         <Brand sub="Free Stock · admin paneli" />
         <div className="user" style={{ marginLeft: 'auto' }}>
           <span>{me.name} · {me.role === 'SUPER_ADMIN' ? 'Super admin' : 'Account menecer'}</span>
+          <button className="btn sm ghost" onClick={() => api.get<Digest>('/admin/digest?all=1').then(setDigest).catch(() => {})}>Gündəlik xülasə</button>
           <button className="btn sm ghost" onClick={logout}>Çıxış</button>
         </div>
       </div></header>
@@ -62,6 +67,7 @@ export default function Admin({ me }: { me: AdminMe }) {
           {tabs.filter((t) => t[2]).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {tab === 'res' && <Reservations me={me} onChange={reloadPending} />}
+        {tab === 'reports' && <Reports />}
         {tab === 'dealers' && <Dealers me={me} />}
         {tab === 'stock' && <Stock me={me} />}
         {tab === 'photos' && <Photos me={me} />}
@@ -71,7 +77,48 @@ export default function Admin({ me }: { me: AdminMe }) {
         {tab === 'audit' && <Audit />}
         {tab === 'rules' && <Rules />}
       </div></main>
+      <Modal open={!!digest} onClose={closeDigest}>
+        {digest && <DigestView d={digest} onStock={() => { closeDigest(); setTab('stock'); }} onRes={() => { closeDigest(); setTab('res'); }} onClose={closeDigest} />}
+      </Modal>
     </>
+  );
+}
+
+// ---------------- Daily ageing summary ----------------
+interface DigestCar { id: string; vin: string; brand: string; model: string; trim: string; year: number; age: number; price: number; status: string; tier?: TierId | null }
+interface Digest {
+  date: string; days: number; newlyFree: DigestCar[]; olderTier: DigestCar[]; alerts: DigestCar[]; oldest: DigestCar[];
+  over: { age: number; count: number }[]; byTier: { tier: TierId; count: number; value: number }[]; pendingReservations: number; expiringSoon: number;
+}
+function DigestList({ title, hint, cars, tone }: { title: string; hint: string; cars: DigestCar[]; tone?: 'red' }) {
+  if (!cars.length) return null;
+  return (
+    <section style={{ display: 'grid', gap: 6 }}>
+      <h3 style={{ fontSize: 16, color: tone === 'red' ? 'var(--red)' : undefined }}>{title} <span className="hint" style={{ fontWeight: 400 }}>· {cars.length} maşın</span></h3>
+      <p className="hint" style={{ margin: 0 }}>{hint}</p>
+      <table style={{ fontSize: 13 }}><tbody>{cars.slice(0, 12).map((c) => (
+        <tr key={c.id}><td><b>{c.brand} {c.model}</b> {c.trim} · {c.year}<br /><span className="hint mono">{c.vin}</span></td><td className="n">{c.age} gün{c.tier ? <><br /><span className="hint">{TIER_LABEL[c.tier]}</span></> : null}</td><td className="n">{money(c.price)}{c.status === 'RESERVED' && <><br /><span className="tag res">Rezervdə</span></>}</td></tr>
+      ))}</tbody></table>
+      {cars.length > 12 && <span className="hint">və daha {cars.length - 12} maşın</span>}
+    </section>
+  );
+}
+function DigestView({ d: g, onStock, onRes, onClose }: { d: Digest; onStock: () => void; onRes: () => void; onClose: () => void }) {
+  const since = g.days === 1 ? 'dünəndən bəri' : `son ${g.days} gündə`;
+  const nothing = !g.newlyFree.length && !g.olderTier.length && !g.alerts.length;
+  return (
+    <div style={{ display: 'grid', gap: 16, maxHeight: '82vh', overflow: 'auto', minWidth: 'min(640px, 86vw)' }}>
+      <div><h2 style={{ fontSize: 24 }}>Stok köhnəlməsi · gündəlik xülasə</h2><p className="hint" style={{ margin: '4px 0 0' }}>{d(g.date)} · dəyişikliklər {since}</p></div>
+      <div className="kpis" style={{ margin: 0 }}>{g.byTier.map((t) => <div key={t.tier} className="kpi"><b>{t.count}</b><span>{TIER_LABEL[t.tier]} · {money(t.value)}</span></div>)}</div>
+      {g.over.some((o) => o.count) && <div className="banner">Uzun müddət satılmayan: {g.over.filter((o) => o.count).map((o) => `${o.age}+ gün: ${o.count} maşın`).join(' · ')}</div>}
+      {nothing && <p style={{ margin: 0 }}>{since[0].toUpperCase() + since.slice(1)} bölmələr arasında dəyişiklik olmayıb.</p>}
+      <DigestList title="Yeni köhnələnlər: free stock-a düşdü" hint="60 günü keçdi, dilerlərə 60–69 gün bölməsində göründü." cars={g.newlyFree} />
+      <DigestList title="Daha köhnə bölməyə keçdi" hint="Məsələn 89 → 90 gün: indi daha çox dilerə açıqdır." cars={g.olderTier} />
+      <DigestList title="Kritik yaş həddi" hint="120, 150 və ya 180 günü keçdi. Qiymət və ya elan barədə qərar verin." cars={g.alerts} tone="red" />
+      <DigestList title="Ən köhnə 10 açıq maşın" hint="Hələ heç kim rezerv etməyib." cars={g.oldest} />
+      {g.pendingReservations > 0 && <div className="banner">Təsdiq gözləyən rezerv: <b>{g.pendingReservations}</b>{g.expiringSoon ? `, ${g.expiringSoon}-nin vaxtı 6 saatdan az qalıb` : ''}. <button className="btn sm" style={{ marginLeft: 8 }} onClick={onRes}>Rezervlərə keç</button></div>}
+      <div className="acts"><button className="btn ghost" onClick={onClose}>Bağla</button><button className="btn" onClick={onStock}>Stoka keç</button></div>
+    </div>
   );
 }
 
@@ -134,6 +181,129 @@ function Reservations({ me, onChange }: { me: AdminMe; onChange: () => void }) {
           <div className="acts"><button type="button" className="btn ghost" onClick={() => setReject(null)}>Ləğv et</button><button className="btn danger">Rədd et</button></div>
         </form>}
       </Modal>
+    </>
+  );
+}
+
+// ---------------- Analytics ----------------
+interface Report {
+  from: string; to: string;
+  kpi: { sales: number; salesValue: number; margin: number | null; avgAgeAtSale: number | null; reservations: number; conversion: number | null; cancelled: number; expired: number; rejected: number; blockedHours: number; riskyDealers: number; freeStock: number; freeStockValue: number };
+  byTier: { tier: TierId; stock: number; sold: number }[];
+  models: { brand: string; model: string; sold: number; value: number }[];
+  trend: { period: string; sold: number; value: number; reservations: number; failed: number }[];
+  dealers: { dealerId: string; dealer: string; voen: string; active: boolean; reservations: number; sold: number; cancelled: number; expired: number; rejected: number; active_: number; conversion: number | null; blockedHours: number; avgHoursToCancel: number | null; salesValue: number; risk: boolean }[];
+  failed: { id: string; dealer: string; car: string; year: number; vin: string; status: 'CANCELLED' | 'EXPIRED' | 'REJECTED'; createdAt: string; heldHours: number; note: string | null; decidedBy: string | null }[];
+  sales: { soldAt: string; dealer: string; car: string; year: number; vin: string; ageAtSale: number; tier: TierId | null; price: number; dealerPrice: number; margin: number | null }[];
+  risk: { minFailed: number; maxConversion: number };
+}
+const FAILED: Record<string, [string, string]> = { CANCELLED: ['Diler ləğv etdi', 'tag res'], EXPIRED: ['Vaxtı bitdi (48 saat)', 'tag'], REJECTED: ['Rədd edildi', 'tag'] };
+const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n * 100)}%`);
+
+function Reports() {
+  const cur = new Date().toISOString().slice(0, 7);
+  const [from, setFrom] = useState(cur);
+  const [to, setTo] = useState(cur);
+  const q = `from=${from}&to=${to < from ? from : to}`;
+  const [r] = useData<Report>(`/admin/reports?${q}`);
+  const maxT = Math.max(1, ...(r?.trend.map((t) => Math.max(t.sold, t.failed)) ?? [1]));
+  return (
+    <>
+      <div className="hd"><h2>Analitika və hesabat</h2>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input className="sel" type="month" value={from} max={cur} onChange={(e) => e.target.value && setFrom(e.target.value)} aria-label="Başlanğıc ay" />
+          <span className="hint">–</span>
+          <input className="sel" type="month" value={to} min={from} max={cur} onChange={(e) => e.target.value && setTo(e.target.value)} aria-label="Son ay" />
+          <a className="btn" href={`/api/admin/reports/export?${q}`} download>Excel-ə çıxar</a>
+        </div>
+      </div>
+      {!r ? <Spinner /> : <>
+        <div className="kpis">
+          <div className="kpi"><b>{r.kpi.sales}</b><span>Satış · {money(r.kpi.salesValue)}</span></div>
+          {r.kpi.margin !== null && <div className="kpi"><b>{money(r.kpi.margin).replace(' ₼', '')}</b><span>Marja (Promo 2 − Promo 3), ₼</span></div>}
+          <div className="kpi"><b>{r.kpi.conversion === null ? '—' : `${r.kpi.conversion}%`}</b><span>Rezervdən satışa çevrilmə · {r.kpi.reservations} rezerv</span></div>
+          <div className="kpi"><b>{r.kpi.cancelled + r.kpi.expired + r.kpi.rejected}</b><span>Satışsız rezerv: {r.kpi.cancelled} ləğv, {r.kpi.expired} vaxtı bitdi, {r.kpi.rejected} rədd</span></div>
+          <div className="kpi"><b>{Math.round(r.kpi.blockedHours)}</b><span>Stokun satışsız məşğul saxlandığı saat</span></div>
+          <div className="kpi"><b style={{ color: r.kpi.riskyDealers ? 'var(--red)' : undefined }}>{r.kpi.riskyDealers}</b><span>Riskli diler</span></div>
+          <div className="kpi"><b>{r.kpi.avgAgeAtSale ?? '—'}</b><span>Satışda orta yaş, gün</span></div>
+          <div className="kpi"><b>{r.kpi.freeStock}</b><span>Hazırda free stock · {money(r.kpi.freeStockValue)}</span></div>
+        </div>
+
+        <div className="split">
+          <section className="rule">
+            <h3 style={{ fontSize: 18, marginBottom: 12 }}>Son 6 ay</h3>
+            <div className="bars" role="img" aria-label="Son 6 ayda satış və satışsız rezervlər">
+              {r.trend.map((t) => (
+                <div key={t.period} className="bar">
+                  <div className="cols">
+                    <i style={{ height: `${(t.sold / maxT) * 100}%`, background: 'var(--red)' }} title={`${t.sold} satış`} />
+                    <i style={{ height: `${(t.failed / maxT) * 100}%`, background: '#a3a3a3' }} title={`${t.failed} satışsız rezerv`} />
+                  </div>
+                  <b>{t.sold}</b><span>{periodLabel(t.period).slice(0, 3)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="legend"><span><i style={{ background: 'var(--red)' }} />Satış</span><span><i style={{ background: '#a3a3a3' }} />Satışsız rezerv (ləğv, vaxtı bitən, rədd)</span></div>
+          </section>
+          <section className="rule">
+            <h3 style={{ fontSize: 18, marginBottom: 12 }}>Bölmələr üzrə</h3>
+            <table><thead><tr><th>Bölmə</th><th className="n">Hazırda stokda</th><th className="n">Dövrdə satılıb</th></tr></thead>
+              <tbody>{r.byTier.map((t) => <tr key={t.tier}><td>{TIER_LABEL[t.tier]}</td><td className="n">{t.stock}</td><td className="n">{t.sold}</td></tr>)}</tbody></table>
+            {r.models.length > 0 && <>
+              <h3 style={{ fontSize: 18, margin: '18px 0 8px' }}>Ən çox satılan modellər</h3>
+              <table><tbody>{r.models.slice(0, 5).map((m) => <tr key={m.brand + m.model}><td>{m.brand} {m.model}</td><td className="n">{m.sold}</td><td className="n">{money(m.value)}</td></tr>)}</tbody></table>
+            </>}
+          </section>
+        </div>
+
+        <h2 style={{ fontSize: 22, margin: '28px 0 6px' }}>Dilerlər üzrə davranış</h2>
+        <p className="hint" style={{ marginBottom: 10 }}>"Riskli": dövrdə {r.risk.minFailed} və ya daha çox satışsız rezerv və çevrilmə {Math.round(r.risk.maxConversion * 100)}%-dən az. Belə dilerlər stoku tez-tez məşğul saxlayır.</p>
+        {!r.dealers.length ? <div className="empty">Bu dövrdə aktivlik yoxdur</div> : (
+          <div className="scroll"><table className="stack"><thead><tr><th>Diler</th><th className="n">Rezerv</th><th className="n">Satış</th><th className="n">Ləğv</th><th className="n">Vaxtı bitdi</th><th className="n">Rədd</th><th className="n">Çevrilmə</th><th className="n">Satışsız məşğul</th><th className="n">Satış dəyəri</th><th /></tr></thead>
+            <tbody>{r.dealers.map((d) => (
+              <tr key={d.dealerId}>
+                <td data-l="Diler"><b>{d.dealer}</b><br /><span className="hint mono">{d.voen}</span></td>
+                <td className="n" data-l="Rezerv">{d.reservations}{d.active_ ? <span className="hint"> ({d.active_} aktiv)</span> : null}</td>
+                <td className="n" data-l="Satış">{d.sold}</td>
+                <td className="n" data-l="Ləğv">{d.cancelled}{d.avgHoursToCancel !== null && <><br /><span className="hint">orta {d.avgHoursToCancel} saat sonra</span></>}</td>
+                <td className="n" data-l="Vaxtı bitdi">{d.expired}</td>
+                <td className="n" data-l="Rədd">{d.rejected}</td>
+                <td className="n" data-l="Çevrilmə">{pct(d.conversion)}</td>
+                <td className="n" data-l="Satışsız məşğul">{Math.round(d.blockedHours)} saat</td>
+                <td className="n" data-l="Satış dəyəri">{money(d.salesValue)}</td>
+                <td data-l="">{d.risk ? <span className="tag res">Riskli</span> : !d.active ? <span className="tag">Bloklanıb</span> : null}</td>
+              </tr>
+            ))}</tbody></table></div>
+        )}
+
+        <h2 style={{ fontSize: 22, margin: '28px 0 10px' }}>Stoku satışsız məşğul saxlayan rezervlər</h2>
+        {!r.failed.length ? <div className="empty">Bu dövrdə yoxdur</div> : (
+          <div className="scroll"><table className="stack"><thead><tr><th>Rezerv vaxtı</th><th>Diler</th><th>Maşın</th><th>Nəticə</th><th className="n">Məşğul saat</th><th>Qeyd</th></tr></thead>
+            <tbody>{r.failed.map((f) => (
+              <tr key={f.id}>
+                <td className="n" data-l="Vaxt">{dt(f.createdAt)}</td>
+                <td data-l="Diler">{f.dealer}</td>
+                <td data-l="Maşın">{f.car} · {f.year}<br /><span className="hint mono">{f.vin}</span></td>
+                <td data-l="Nəticə"><span className={FAILED[f.status][1]}>{FAILED[f.status][0]}</span></td>
+                <td className="n" data-l="Məşğul">{f.heldHours}</td>
+                <td data-l="Qeyd" className="hint">{[f.note, f.decidedBy].filter(Boolean).join(' · ')}</td>
+              </tr>
+            ))}</tbody></table></div>
+        )}
+
+        <h2 style={{ fontSize: 22, margin: '28px 0 10px' }}>Satışlar</h2>
+        {!r.sales.length ? <div className="empty">Bu dövrdə satış yoxdur</div> : (
+          <div className="scroll"><table className="stack"><thead><tr><th>Tarix</th><th>Diler</th><th>Maşın</th><th className="n">Yaş</th><th className="n">Satış qiyməti</th><th className="n">Diler qiyməti</th>{r.kpi.margin !== null && <th className="n">Marja</th>}</tr></thead>
+            <tbody>{r.sales.map((s) => (
+              <tr key={s.vin}>
+                <td className="n" data-l="Tarix">{dt(s.soldAt)}</td><td data-l="Diler">{s.dealer}</td>
+                <td data-l="Maşın">{s.car} · {s.year}<br /><span className="hint mono">{s.vin}</span></td>
+                <td className="n" data-l="Yaş">{s.ageAtSale} gün</td><td className="n" data-l="Satış">{money(s.price)}</td><td className="n" data-l="Diler">{money(s.dealerPrice)}</td>
+                {s.margin !== null && <td className="n" data-l="Marja" style={{ color: s.margin < 0 ? 'var(--red)' : undefined }}>{money(s.margin)}</td>}
+              </tr>
+            ))}</tbody></table></div>
+        )}
+      </>}
     </>
   );
 }
@@ -514,7 +684,7 @@ const ACTIONS: Record<string, string> = {
   'reservation.created': 'Rezerv edildi', 'reservation.cancelled': 'Rezerv ləğv edildi', 'reservation.expired': 'Rezervin vaxtı bitdi', 'reservation.rejected': 'Rezerv rədd edildi', 'sale.approved': 'Satış təsdiqləndi',
   'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
   'admin.login.success': 'Admin girişi', 'admin.login.dev': 'Admin test girişi', 'admin.login.denied': 'Admin girişi rədd edildi', 'admin.created': 'İstifadəçi yaradıldı', 'admin.updated': 'İstifadəçi dəyişdi',
-  'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'photo.uploaded': 'Model şəkli yükləndi', 'photo.removed': 'Model şəkli silindi', 'announcement.sent': 'Elan göndərildi',
+  'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'photo.uploaded': 'Model şəkli yükləndi', 'photo.removed': 'Model şəkli silindi', 'announcement.sent': 'Elan göndərildi', 'reports.export': 'Hesabat çıxarıldı',
 };
 function Audit() {
   const [list] = useData<{ id: string; at: string; actorLabel: string; action: string; ip: string | null; details: Record<string, unknown> | null }[]>('/admin/audit?limit=300');

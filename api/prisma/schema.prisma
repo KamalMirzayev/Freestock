@@ -23,6 +23,7 @@ enum Permission {
   AUDIT_VIEW
   ANNOUNCEMENTS_SEND
   COST_VIEW
+  REPORTS_VIEW
 }
 
 enum CarStatus {
@@ -62,6 +63,8 @@ model AdminUser {
   role        AdminRole    @default(ACCOUNT_MANAGER)
   permissions Permission[] @default([DEALERS_MANAGE, RESERVATIONS_DECIDE])
   active      Boolean      @default(true)
+  /** Baku date (YYYY-MM-DD) this admin last saw the daily stock-ageing summary. */
+  digestSeenOn String?
   createdAt DateTime  @default(now())
 
   dealers   Dealer[]

@@ -23,7 +23,7 @@ const DealerCreate = z.object({
   accountManagerId: z.string().uuid(),
 });
 const DealerUpdate = DealerCreate.omit({ voen: true }).partial();
-const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND', 'COST_VIEW'] as const;
+const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND', 'COST_VIEW', 'REPORTS_VIEW'] as const;
 const AdminCreate = z.object({
   name: z.string().trim().min(2).max(120), email: z.string().trim().email(),
   role: z.enum(['ACCOUNT_MANAGER', 'SUPER_ADMIN']), permissions: z.array(z.enum(PERMS)).max(PERMS.length).default([]),

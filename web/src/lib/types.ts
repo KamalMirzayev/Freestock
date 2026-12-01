@@ -8,7 +8,7 @@ export interface Catalog {
   reservations: { active: number; max: number; hours: number; items: { id: string; carId: string; model: string; expiresAt: string }[] };
   tiers: TierBlock[]; unreadAnnouncements: number;
 }
-export type Permission = 'DEALERS_MANAGE' | 'DEALERS_BLOCK' | 'RESERVATIONS_DECIDE' | 'STOCK_IMPORT' | 'USERS_MANAGE' | 'NETWORK_MANAGE' | 'AUDIT_VIEW' | 'ANNOUNCEMENTS_SEND' | 'COST_VIEW';
+export type Permission = 'DEALERS_MANAGE' | 'DEALERS_BLOCK' | 'RESERVATIONS_DECIDE' | 'STOCK_IMPORT' | 'USERS_MANAGE' | 'NETWORK_MANAGE' | 'AUDIT_VIEW' | 'ANNOUNCEMENTS_SEND' | 'COST_VIEW' | 'REPORTS_VIEW';
 export interface AdminMe { id: string; name: string; email: string; role: 'ACCOUNT_MANAGER' | 'SUPER_ADMIN'; permissions: Permission[] }
 export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'RESERVATIONS_DECIDE', label: 'Rezervləri təsdiq / rədd etmək', hint: 'Satışı təsdiqləyir, bölmələrin açılmasına təsir edir' },
@@ -19,6 +19,7 @@ export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'NETWORK_MANAGE', label: 'IP ağ siyahısı', hint: 'Admin panelinə hansı şəbəkədən girmək olar' },
   { id: 'ANNOUNCEMENTS_SEND', label: 'Elan göndərmək', hint: 'Dilerlərə bildiriş və SMS' },
   { id: 'COST_VIEW', label: 'Maya dəyərini görmək (Promo 3)', hint: 'Maya + landed cost qiyməti. Məxfi məlumat' },
+  { id: 'REPORTS_VIEW', label: 'Analitika və hesabatlar', hint: 'Satışlar, diler davranışı, Excel çıxarışı' },
   { id: 'AUDIT_VIEW', label: 'Audit jurnalına baxmaq', hint: 'Bütün giriş və əməliyyatlar' },
 ];
 export const TIER_LABEL: Record<TierId, string> = { 90: '90+ gün', 80: '80–89 gün', 70: '70–79 gün', 60: '60–69 gün' };
