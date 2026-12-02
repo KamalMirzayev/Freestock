@@ -20,6 +20,8 @@ const stripHtml = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&
 
 const tokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9а-я]+/gi, ' ').trim().split(' ').filter(Boolean);
 /** Words that, right after the model name, mean a different model ("Corolla Cross", "Corolla Concept"). */
+/** Words that, right before the model name, mean a different model. */
+const PREFIX_VARIANTS = new Set(['gr', 'amg', 'rs']);
 const VARIANTS = new Set(['cross', 'concept', 'prototype', 'sport', 'sportback', 'van', 'coupe', 'cabrio', 'convertible']);
 /** Dates like 05-24-2025 or 2025-04-09 are when the photo was taken, not the model year. */
 const stripDates = (s: string) => s.replace(/\b\d{1,2}[-./]\d{1,2}[-./](19|20)\d{2}\b/g, ' ').replace(/\b(19|20)\d{2}[-./]\d{2}[-./]\d{2}\b/g, ' ').replace(/\(\d{8}[^)]*\)/g, ' ')
@@ -46,6 +48,9 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   const tt = tokens(t), mt = tokens(model);
   const at = tt.findIndex((_, i) => mt.every((w, j) => tt[i + j] === w));
   if (at < 0) return null;
+  // "GR Corolla", "GR Yaris": a performance model of its own, not the stock car.
+  const before = tt[at - 1];
+  if (before && PREFIX_VARIANTS.has(before) && !mt.includes(before)) return null;
   const after = tt[at + mt.length];
   if (after && VARIANTS.has(after) && !mt.includes(after)) return null;
   let score = 0;
