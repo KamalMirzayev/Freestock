@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Brand } from '../components/ui';
+import { Brand, ThemeSwitch } from '../components/ui';
 import { api, takeNotice } from '../lib/api';
 
 const ERRORS: Record<string, string> = {
@@ -30,6 +30,7 @@ export default function AdminLogin() {
   return (
     <div className="auth pad">
       <div className="acard">
+        <div className="acorner"><ThemeSwitch /></div>
         <Brand sub="Free Stock · admin paneli" />
         <h1>Admin girişi</h1>
         <p className="hint" style={{ fontSize: 15 }}>Group Motors korporativ Microsoft 365 hesabınızla daxil olun.</p>

@@ -257,3 +257,6 @@ td.up b{color:var(--ok)} td.down b{color:var(--accInk)}
 .testrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
 .testrow code{background:var(--panel);padding:6px 10px;border-radius:8px;font-size:13px;word-break:break-all}
 .testrow .ok{color:var(--ok)}.testrow .bad{color:var(--accInk)}
+.themesw{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:9999px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;flex:0 0 auto}
+.themesw:hover{border-color:var(--mute)}
+.acorner{display:flex;gap:8px;align-items:center;justify-content:flex-end}

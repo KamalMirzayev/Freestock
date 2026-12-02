@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Brand, Modal, Spinner, useTick, useToast } from '../components/ui';
+import { Brand, Modal, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
 import { AdminMe, Permission, PERMISSIONS, TIER_LABEL, TierId, unlockText } from '../lib/types';
 
@@ -61,6 +61,7 @@ export default function Admin({ me }: { me: AdminMe }) {
           <span>{me.name} · {me.role === 'SUPER_ADMIN' ? 'Super admin' : 'Account menecer'}</span>
           <button className="btn sm ghost" onClick={() => api.get<Digest>('/admin/digest?all=1').then(setDigest).catch(() => {})}>Gündəlik xülasə</button>
           <button className="btn sm ghost" onClick={logout}>Çıxış</button>
+          <ThemeSwitch />
         </div>
       </div></header>
       <main className="pad"><div className="wrap">

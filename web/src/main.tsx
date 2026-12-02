@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Spinner, ToastProvider } from './components/ui';
+import { initTheme, Spinner, ToastProvider } from './components/ui';
 import { api } from './lib/api';
 import { AdminMe } from './lib/types';
 import Admin from './pages/Admin';
@@ -33,6 +33,8 @@ function AdminGate() {
   if (me === null) return <Navigate to="/admin/login" replace />;
   return <Admin me={me} />;
 }
+
+initTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

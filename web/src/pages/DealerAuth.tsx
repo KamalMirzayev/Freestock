@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, takeNotice } from '../lib/api';
 import { LangSwitch, t, useLang } from '../lib/i18n';
+import { ThemeSwitch } from '../components/ui';
 
 type Step = 'login' | 'otp' | 'setpw';
 interface ChallengeInfo { maskedPhone: string; otpExpiresIn: number; resendIn: number }
@@ -75,7 +76,7 @@ export default function DealerAuth({ initial = 'login' as Step }) {
   return (
     <div className="auth pad">
       <div className="acard">
-        <LangSwitch />
+        <div className="acorner"><LangSwitch /><ThemeSwitch dayLabel={t('Gündüz rejimi')} nightLabel={t('Gecə rejimi')} /></div>
         <div className="steps3" aria-hidden="true">{[1, 2, 3].map((i) => <i key={i} className={i <= n ? 'on' : ''} />)}</div>
         {step === 'login' && <>
           <h1>{t('Diler girişi')}</h1>

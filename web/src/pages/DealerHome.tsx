@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Brand, CarPhoto, LockIcon, Modal, SnowIcon, Spinner, useTick, useToast } from '../components/ui';
+import { Brand, CarPhoto, LockIcon, Modal, SnowIcon, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
 import { Catalog, Filters, LockedCar, OpenCar, SavedSearch, TierBlock, tierLabel, unlockText } from '../lib/types';
 import { LangSwitch, t, useLang } from '../lib/i18n';
@@ -102,6 +102,7 @@ export default function DealerHome({ voen }: { voen: string }) {
           <button className="btn sm ghost" onClick={() => setPwOpen(true)}>{t('Parolu dəyiş')}</button>
           <button className="btn sm ghost" onClick={logout}>{t('Çıxış')}</button>
           <LangSwitch />
+          <ThemeSwitch dayLabel={t('Gündüz rejimi')} nightLabel={t('Gecə rejimi')} />
         </div>
       </div></header>
     );

@@ -70,6 +70,8 @@ const PATTERNS: [RegExp, string, string][] = [
 const D: Record<string, [string, string]> = {
   // header, common
   'Free Stock · diler portalı': ['Free Stock · портал дилера', 'Free Stock · dealer portal'],
+  'Gecə rejimi': ['Тёмная тема', 'Dark mode'],
+  'Gündüz rejimi': ['Светлая тема', 'Light mode'],
   'Elanlar': ['Объявления', 'Announcements'],
   'Gözləmə siyahısı': ['Лист ожидания', 'Waitlist'],
   'Tarixçə': ['История', 'History'],
