@@ -22,7 +22,9 @@ const tokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9а-я]+/gi, ' ').
 /** Words that, right after the model name, mean a different model ("Corolla Cross", "Corolla Concept"). */
 const VARIANTS = new Set(['cross', 'concept', 'prototype', 'sport', 'sportback', 'van', 'coupe', 'cabrio', 'convertible']);
 /** Dates like 05-24-2025 or 2025-04-09 are when the photo was taken, not the model year. */
-const stripDates = (s: string) => s.replace(/\b\d{1,2}[-./]\d{1,2}[-./](19|20)\d{2}\b/g, ' ').replace(/\b(19|20)\d{2}[-./]\d{2}[-./]\d{2}\b/g, ' ').replace(/\(\d{8}[^)]*\)/g, ' ');
+const stripDates = (s: string) => s.replace(/\b\d{1,2}[-./]\d{1,2}[-./](19|20)\d{2}\b/g, ' ').replace(/\b(19|20)\d{2}[-./]\d{2}[-./]\d{2}\b/g, ' ').replace(/\(\d{8}[^)]*\)/g, ' ')
+  // "May 2026" in a title is when the photo was taken, not the model year.
+  .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? (19|20)\d{2}\b/gi, ' ');
 
 /** Year a photo was taken: from the file's metadata, else from a date in its title (20260202, 2026-02-02, 02-02-2026). */
 export function takenYear(title: string, meta: string): number | undefined {
@@ -37,6 +39,8 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   if (!LICENCE_OK.test(c.licence)) return null;
   const t = c.title.replace(/\.(jpe?g|png|webp|tiff?)$/i, '').replace(/_/g, ' ');
   if (BAD_WORDS.test(t)) return null;
+  // An electric model must not get its plug-in hybrid sibling's photo (Sealion 6 EV vs DM-i).
+  if (/\b(ev|bev)\b/i.test(model) && /\b(dm-?i|phev|hybrid)\b/i.test(t)) return null;
   if (c.width < 1200 || c.width / c.height < 1.2 || c.width / c.height > 2.4) return null;
   // The model name must appear as whole words in order ("Seal U" must not match "Sealion").
   const tt = tokens(t), mt = tokens(model);
@@ -53,7 +57,7 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   if (gen?.exclude?.test(t)) return null;
   // Known generation: its code in the title (Camry XV80, Prado J250) proves it is the current car,
   // even when the photo was taken a year or two before the model year.
-  const genOk = !!gen && (gen.require.test(t) || years.some((y) => y >= gen.since && y <= year + 1));
+  const genOk = !!gen && (gen.require.test(t) || (!!gen.since && years.some((y) => y >= gen.since! && y <= year + 1)));
   const titled = years.includes(year);
   const takenOk = !gen?.strict && !!c.taken && c.taken >= year - 1 && c.taken <= year + 1 && years.every((y) => Math.abs(y - year) <= 1);
   if (!titled && !takenOk && !genOk) return null;
@@ -81,9 +85,9 @@ const ALIASES: Record<string, string[]> = {
   'toyota|prado': ['Land Cruiser Prado', 'Land Cruiser 250'],
   'toyota|land cruiser prado': ['Land Cruiser 250'],
 };
-const baseName = (model: string) => model.replace(/\b(new|yeni)\b/gi, ' ').replace(/\b(ev|bev|dm-?i|phev|hev)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+const baseName = (model: string, brand = '') => model.replace(brand ? new RegExp(`^\\s*${brand.replace(/[^a-z0-9]/gi, '')}\\b`, 'i') : /^$/, ' ').replace(/\b(new|yeni)\b/gi, ' ').replace(/\b(ev|bev|dm-?i|phev|hev)\b/gi, ' ').replace(/\s+/g, ' ').trim();
 export function searchNames(brand: string, model: string): string[] {
-  const base = baseName(model);
+  const base = baseName(model, brand);
   const key = `${brand.toLowerCase()}|${base.toLowerCase()}`;
   // Mazda writes "CX-5" where stock files say "CX5" (and the other way round).
   const cx = /^cx-?(\d+)$/i.exec(base);
@@ -93,18 +97,19 @@ export function searchNames(brand: string, model: string): string[] {
 
 /**
  * Current generation of models whose older generations look alike on photos. `require`: the generation's
- * code in a title proves the photo shows it; `since`: a title year from then on also does; `exclude`:
+ * code in a title proves the photo shows it; `since`: a model year in the title from then on also does
+ * (left out where older generations were still sold under the same years); `exclude`:
  * older generations' codes. `strict`: the photo date alone is not enough (old cars are still photographed).
  */
-interface Generation { since: number; require: RegExp; exclude?: RegExp; strict?: boolean }
+interface Generation { since?: number; require: RegExp; exclude?: RegExp; strict?: boolean }
 const GENERATIONS: Record<string, Generation> = {
-  'toyota|prado': { since: 2024, require: /\b(j ?250|250 series|land cruiser 250|lc ?250)\b/i, exclude: /\b(j ?90|j ?95|j ?120|j ?150|kdj|vzj|grj|trj|kzj|lc ?150)\b/i, strict: true },
-  'toyota|land cruiser prado': { since: 2024, require: /\b(j ?250|250 series|land cruiser 250|lc ?250)\b/i, exclude: /\b(j ?90|j ?95|j ?120|j ?150|kdj|vzj|grj|trj|kzj|lc ?150)\b/i, strict: true },
+  'toyota|prado': { require: /\b(j ?250|250 series|land cruiser 250|lc ?250)\b/i, exclude: /\b(j ?90|j ?95|j ?120|j ?150|kdj|vzj|grj|trj|kzj|lc ?150)\b/i, strict: true },
+  'toyota|land cruiser prado': { require: /\b(j ?250|250 series|land cruiser 250|lc ?250)\b/i, exclude: /\b(j ?90|j ?95|j ?120|j ?150|kdj|vzj|grj|trj|kzj|lc ?150)\b/i, strict: true },
   'toyota|land cruiser 250': { since: 2024, require: /\b250\b/i, exclude: /\b(j ?150|j ?120)\b/i },
   'toyota|camry': { since: 2025, require: /\bxv ?80\b/i, exclude: /\b(xv ?70|xv ?50|xv ?40|xv ?30)\b/i, strict: true },
 };
 export function generationOf(brand: string, model: string): Generation | undefined {
-  return GENERATIONS[`${brand.toLowerCase()}|${baseName(model).toLowerCase()}`];
+  return GENERATIONS[`${brand.toLowerCase()}|${baseName(model, brand).toLowerCase()}`];
 }
 
 @Injectable()
