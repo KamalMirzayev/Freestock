@@ -11,7 +11,11 @@ import { api } from '../lib/api';
 export default function AdminSetup() {
   useLang();
   const nav = useNavigate();
-  const [token] = useState(() => location.hash.slice(1));
+  // Kept for this tab only, so a reload after the hash is cleared still works.
+  const [token] = useState(() => {
+    const h = location.hash.slice(1);
+    try { if (h) sessionStorage.setItem('fs_setup', h); return h || sessionStorage.getItem('fs_setup') || ''; } catch { return h; }
+  });
   const [info, setInfo] = useState<{ ip: string; ipAllowed: boolean; ipUsable: boolean } | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -26,7 +30,7 @@ export default function AdminSetup() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true); setErr('');
-    try { await api.post('/setup/complete', { token, name: f.get('name'), email: f.get('email') }); nav('/admin#settings', { replace: true }); }
+    try { await api.post('/setup/complete', { token, name: f.get('name'), email: f.get('email') }); try { sessionStorage.removeItem('fs_setup'); } catch { /* ignore */ } nav('/admin#settings', { replace: true }); }
     catch (e2) { setErr((e2 as Error).message); setBusy(false); }
   };
 
