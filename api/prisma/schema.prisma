@@ -70,6 +70,11 @@ model AdminUser {
   digestEmail  Boolean @default(false)
   /** Receives reservations that were not decided within the approval SLA. */
   escalations  Boolean @default(false)
+  /** Optional e-mail + password sign-in (until / besides Microsoft 365). Office networks only, like all admin access. */
+  passwordHash       String?
+  mustChangePassword Boolean   @default(false)
+  failedLogins       Int       @default(0)
+  lockedUntil        DateTime?
   createdAt DateTime  @default(now())
 
   dealers   Dealer[]

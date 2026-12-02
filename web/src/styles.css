@@ -101,7 +101,7 @@ dialog input,dialog select{font:inherit;font-size:16px;padding:10px 12px;border:
 .rule p{margin:0;color:var(--mute);font-size:14px}
 .ask{margin-top:20px;border-left:2px solid var(--acc);padding:4px 0 4px 14px;font-size:14px}
 .ask li{margin-bottom:4px}
-.auth{min-height:calc(100svh - 62px);display:grid;place-items:center;padding-block:32px;background:radial-gradient(120% 70% at 15% 110%,light-dark(#bdf0de,#0f2a22),transparent 60%),radial-gradient(90% 60% at 95% 105%,light-dark(#b9cdf5,#16223a),transparent 60%),var(--bg)}
+.auth{min-height:100svh;display:grid;place-items:center;padding-block:32px;background:radial-gradient(120% 70% at 15% 110%,light-dark(#bdf0de,#0f2a22),transparent 60%),radial-gradient(90% 60% at 95% 105%,light-dark(#b9cdf5,#16223a),transparent 60%),var(--bg)}
 .acard{width:100%;max-width:420px;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(32px);border:1px solid var(--line);border-radius:24px;padding:28px;display:grid;gap:14px}
 .acard h1{font-size:30px}
 .acard label{display:grid;gap:4px;font-size:14px;font-weight:500}

@@ -123,6 +123,14 @@ export class AdminController {
     return this.svc.updateAdmin(s.admin!, id, parse(AdminUpdate, body), clientIp(req));
   }
 
+  /** Super admin: one-time password for another admin's e-mail + password sign-in (changed at first login). */
+  @Post('admins/:id/password')
+  @HttpCode(200)
+  @RequirePermission('USERS_MANAGE')
+  adminPassword(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.svc.adminTempPassword(s.admin!, id, clientIp(req));
+  }
+
   @Get('stock')
   stock(@CurrentSession() s: LoadedSession, @Query('status') status?: string, @Query('tier') tier?: string, @Query('q') q?: string) {
     return this.svc.stock(s.admin!, {

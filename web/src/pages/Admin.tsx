@@ -54,6 +54,8 @@ export default function Admin({ me }: { me: AdminMe }) {
   const [digest, setDigest] = useState<Digest | null>(null);
   useEffect(() => { api.get<Digest | null>('/admin/digest').then((d) => d && setDigest(d)).catch(() => {}); }, []);
   const closeDigest = () => { setDigest(null); api.post('/admin/digest/seen').catch(() => {}); };
+  const [pwOpen, setPwOpen] = useState(!!me.mustChangePassword);
+  const [pwForced] = useState(!!me.mustChangePassword);
 
   return (
     <>
@@ -62,11 +64,13 @@ export default function Admin({ me }: { me: AdminMe }) {
         <div className="user" style={{ marginLeft: 'auto' }}>
           <span>{me.name} · {me.role === 'SUPER_ADMIN' ? t('Super admin') : t('Account menecer')}</span>
           <button className="btn sm ghost" onClick={() => api.get<Digest>('/admin/digest?all=1').then(setDigest).catch(() => {})}>{t('Gündəlik xülasə')}</button>
+          <button className="btn sm ghost" onClick={() => setPwOpen(true)}>{me.hasPassword ? t('Parolu dəyiş') : t('Parol təyin et')}</button>
           <button className="btn sm ghost" onClick={logout}>{t('Çıxış')}</button>
           <LangSwitch />
           <ThemeSwitch dayLabel={t('Gündüz rejimi')} nightLabel={t('Gecə rejimi')} />
         </div>
       </div></header>
+      <PasswordModal open={pwOpen} forced={pwForced} hasPassword={!!me.hasPassword || pwForced} onDone={() => { if (pwForced) { location.reload(); return; } setPwOpen(false); }} onClose={() => { if (!pwForced) setPwOpen(false); }} />
       <main className="pad"><div className="wrap">
         <h1 style={{ fontSize: 'clamp(28px,4vw,40px)', marginBottom: 16 }}>{t('Admin paneli')}</h1>
         <div className="tabs" role="tablist">
@@ -737,6 +741,9 @@ function News({ me }: { me: AdminMe }) {
 // ---------------- Users & permissions ----------------
 function Users({ me }: { me: AdminMe }) {
   const [list, reload] = useData<AdminRow[]>('/admin/admins');
+  const [adminPw, setAdminPw] = useState<{ email: string; tempPassword: string } | null>(null);
+  const toast = useToast();
+  const alertErr = (m: string) => toast(m);
   const [edit, setEdit] = useState<AdminRow | 'new' | null>(null);
   const [role, setRole] = useState<AdminMe['role']>('ACCOUNT_MANAGER');
   const act = useAction();
@@ -753,7 +760,7 @@ function Users({ me }: { me: AdminMe }) {
   return (
     <>
       <div className="hd"><h2>{t('İstifadəçilər və icazələr')}</h2>{manage && <button className="btn" onClick={() => openEdit('new')}>{t('+ İstifadəçi əlavə et')}</button>}</div>
-      <p className="hint" style={{ marginBottom: 12 }}>{t('Admin istifadəçiləri korporativ Microsoft 365 hesabı ilə daxil olur. Burada yalnız siyahıda olan e-poçtlar girə bilər.')}</p>
+      <p className="hint" style={{ marginBottom: 12 }}>{t('Admin istifadəçiləri korporativ Microsoft 365 hesabı və ya e-poçt və parolla daxil olur. Parolu super admin "Parol ver" ilə birdəfəlik verir, istifadəçi ilk girişdə dəyişir.')}</p>
       {!list ? <Spinner /> : (
         <div className="scroll"><table className="stack"><thead><tr><th>{t('Ad')}</th><th>{t('E-poçt')}</th><th>{t('Rol')}</th><th>{t('İcazələr')}</th><th>{t('Status')}</th><th /></tr></thead>
           <tbody>{list.map((x) => (
@@ -763,10 +770,19 @@ function Users({ me }: { me: AdminMe }) {
               <td data-l={t('Rol')}>{x.role === 'SUPER_ADMIN' ? t('Super admin') : t('Account menecer')}</td>
               <td data-l={t('İcazələr')}><div className="chips">{x.role === 'SUPER_ADMIN' ? <span className="tag sold">{t('Bütün icazələr')}</span> : x.permissions.length ? x.permissions.map((p) => <span key={p} className="tag">{t(PERMISSIONS.find((q) => q.id === p)?.label ?? '')}</span>) : <span className="hint">{t('Yalnız baxış')}</span>}</div></td>
               <td data-l={t('Status')}>{x.active ? <span className="tag sold">{t('Aktiv')}</span> : <span className="tag">{t('Deaktiv')}</span>}{x.digestEmail && <><br /><span className="hint">{t('Səhər xülasəsi e-poçtla')}</span></>}{x.escalations && <><br /><span className="hint">{t('Gecikən təsdiqlər e-poçtla')}</span></>}</td>
-              <td data-l="">{manage && <button className="btn sm ghost" onClick={() => openEdit(x)}>{x.id === me.id ? 'Profilim' : t('Düzəliş')}</button>}</td>
+              <td data-l="">{manage && <button className="btn sm ghost" onClick={() => openEdit(x)}>{x.id === me.id ? t('Profilim') : t('Düzəliş')}</button>}{me.role === 'SUPER_ADMIN' && x.id !== me.id && <>{' '}<button className="btn sm ghost" onClick={async () => { try { const r = await api.post<{ email: string; tempPassword: string }>(`/admin/admins/${x.id}/password`); setAdminPw(r); } catch (e) { alertErr((e as Error).message); } }}>{t('Parol ver')}</button></>}</td>
             </tr>
           ))}</tbody></table></div>
       )}
+      <Modal open={!!adminPw} onClose={() => setAdminPw(null)}>
+        {adminPw && <div style={{ display: 'grid', gap: 12 }}>
+          <h3>{t('Birdəfəlik parol')}</h3>
+          <p>{adminPw.email}</p>
+          <div style={{ font: '500 26px/1 ui-monospace,Menlo,monospace', letterSpacing: '.08em', background: 'var(--panel)', padding: 16, borderRadius: 10, textAlign: 'center', userSelect: 'all' }}>{adminPw.tempPassword}</div>
+          <p className="hint">{t('Parol yalnız indi göstərilir. İstifadəçi ilk girişdə onu dəyişəcək. Şəxsən və ya zənglə çatdırın.')}</p>
+          <div><button className="btn" onClick={() => setAdminPw(null)}>{t('Bağla')}</button></div>
+        </div>}
+      </Modal>
       <Modal open={!!edit} onClose={() => setEdit(null)}>
         {edit && <form onSubmit={save} style={{ maxHeight: '85vh', overflow: 'auto' }}>
           <h2 style={{ fontSize: 22 }}>{edit === 'new' ? t('Yeni istifadəçi') : edit.name}</h2>
@@ -1082,5 +1098,35 @@ function Rules() {
       </ul></div>
       <p className="hint" style={{ marginTop: 12 }}>{t('Hazırkı ay:')}{' '}{periodLabel(new Date().toISOString().slice(0, 7))}</p>
     </>
+  );
+}
+
+/** Own password for e-mail + password sign-in; forced after a one-time password. */
+function PasswordModal({ open, forced, hasPassword, onDone, onClose }: { open: boolean; forced: boolean; hasPassword: boolean; onDone: () => void; onClose: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (f.get('next') !== f.get('again')) { setErr(t('Parollar eyni deyil')); return; }
+    setBusy(true); setErr('');
+    try { await api.post('/admin/auth/password', { current: f.get('current') || undefined, next: f.get('next') }); toast(t('Parol yadda saxlanıldı')); onDone(); }
+    catch (e2) { setErr((e2 as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose}>
+      <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
+        <h3>{forced ? t('Yeni parol təyin edin') : hasPassword ? t('Parolu dəyiş') : t('Parol təyin et')}</h3>
+        {forced && <p className="hint">{t('Birdəfəlik parolla daxil oldunuz. Davam etmək üçün özünüzə parol təyin edin.')}</p>}
+        {err && <div className="err" role="alert">{err}</div>}
+        {hasPassword && <label className="field">{t('Hazırkı parol')}<input name="current" type="password" autoComplete="current-password" required /></label>}
+        <label className="field">{t('Yeni parol')}<input name="next" type="password" autoComplete="new-password" required minLength={10} /></label>
+        <label className="field">{t('Yeni parol təkrar')}<input name="again" type="password" autoComplete="new-password" required /></label>
+        <p className="hint">{t('Ən azı 10 simvol: böyük və kiçik hərf, rəqəm və xüsusi simvol.')}</p>
+        <div style={{ display: 'flex', gap: 8 }}><button className="btn" disabled={busy}>{t('Yadda saxla')}</button>{!forced && <button type="button" className="btn ghost" onClick={onClose}>{t('Ləğv et')}</button>}</div>
+      </form>
+    </Modal>
   );
 }

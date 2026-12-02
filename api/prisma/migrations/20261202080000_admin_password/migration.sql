@@ -1,0 +1,4 @@
+ALTER TABLE "AdminUser" ADD COLUMN "passwordHash" TEXT;
+ALTER TABLE "AdminUser" ADD COLUMN "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "AdminUser" ADD COLUMN "failedLogins" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "AdminUser" ADD COLUMN "lockedUntil" TIMESTAMP(3);

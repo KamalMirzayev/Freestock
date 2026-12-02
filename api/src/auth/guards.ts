@@ -78,6 +78,8 @@ export class AdminGuard implements CanActivate {
     const s = await this.sessions.validate(req.cookies?.[COOKIES.admin], 'ADMIN');
     if (!s && (await this.sessions.replaced(req.cookies?.[COOKIES.admin]))) throw new UnauthorizedException(SIGNED_IN_ELSEWHERE);
     if (!s) throw new UnauthorizedException('Sessiya bitib, yenidən daxil olun');
+    // After a one-time password only "me", setting a password and signing out work.
+    if (s.admin!.mustChangePassword && !/\/admin\/auth\/(me|password|logout)$/.test((req.originalUrl ?? req.url ?? '').split('?')[0])) throw new ForbiddenException('Əvvəlcə özünüzə yeni parol təyin edin');
     const perm = this.reflector.getAllAndOverride<Permission | undefined>('permission', [ctx.getHandler(), ctx.getClass()]);
     if (perm && !hasPermission(s.admin!, perm)) throw new ForbiddenException('Bu əməliyyat üçün icazəniz yoxdur');
     req.session = s;

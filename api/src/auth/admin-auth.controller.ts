@@ -1,17 +1,22 @@
 import { Permission } from '@prisma/client';
-import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Post, Query, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CryptoProvider } from '@azure/msal-node';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { config, POLICY } from '../common/config';
-import { hmac, safeEqual } from '../common/crypto';
+import { hashPassword, hmac, newToken, passwordProblems, safeEqual, verifyPassword } from '../common/crypto';
 import { clearCookie, clientIp, COOKIES, parse, Req, setCookie } from '../common/http';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AdminGuard, CurrentSession, InternalNetworkGuard } from './guards';
 import { LoadedSession, SessionService } from './session.service';
+
+const ADMIN_LOGIN_ERROR = 'E-poçt və ya parol yanlışdır';
+// Hash of a random string: unknown e-mails take as long as wrong passwords.
+let dummyHash: Promise<string> | null = null;
+const dummy = () => (dummyHash ??= hashPassword(newToken()));
 
 /** Admin sign-in through Microsoft 365 (Entra ID), authorization code flow with PKCE. */
 @Controller('admin/auth')
@@ -24,7 +29,7 @@ export class AdminAuthController {
 
   @Get('config')
   async cfg() {
-    return { microsoft: !!(await this.settings.entra()), devLogin: config.ADMIN_DEV_LOGIN && config.NODE_ENV !== 'production' };
+    return { microsoft: !!(await this.settings.entra()), password: true, devLogin: config.ADMIN_DEV_LOGIN && config.NODE_ENV !== 'production' };
   }
 
   @Get('login')
@@ -86,11 +91,63 @@ export class AdminAuthController {
     return { ok: true };
   }
 
+  /** E-mail + password sign-in. Same office-network guard as everything under /admin; locks after repeated failures. */
+  @Post('password-login')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async passwordLogin(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const { email, password } = parse(z.object({ email: z.string().trim().toLowerCase().max(200), password: z.string().min(1).max(200) }), body ?? {});
+    const ip = clientIp(req);
+    const admin = await this.db.adminUser.findUnique({ where: { email } });
+    if (!admin?.passwordHash) {
+      await verifyPassword(await dummy(), password);
+      await this.audit.record({ type: 'ANONYMOUS', label: email, ip }, 'admin.login.failed', { reason: admin ? 'no_password' : 'unknown_email' });
+      throw new UnauthorizedException(ADMIN_LOGIN_ERROR);
+    }
+    const who = { type: 'ADMIN' as const, id: admin.id, label: admin.name, ip };
+    if (admin.lockedUntil && admin.lockedUntil > new Date()) {
+      await this.audit.record(who, 'admin.login.locked');
+      throw new HttpException('Çoxlu uğursuz cəhd. Hesab müvəqqəti bloklanıb, bir az sonra yenidən cəhd edin.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!(await verifyPassword(admin.passwordHash, password))) {
+      const failed = admin.failedLogins + 1;
+      const lock = failed >= POLICY.maxFailedLogins;
+      await this.db.adminUser.update({ where: { id: admin.id }, data: { failedLogins: lock ? 0 : failed, lockedUntil: lock ? new Date(Date.now() + POLICY.lockMinutes * 60_000) : null } });
+      await this.audit.record(who, lock ? 'admin.login.lockout' : 'admin.login.failed', { attempt: failed });
+      throw new UnauthorizedException(ADMIN_LOGIN_ERROR);
+    }
+    if (!admin.active) {
+      await this.audit.record(who, 'admin.login.denied');
+      throw new ForbiddenException('Hesabınız deaktiv edilib');
+    }
+    await this.db.adminUser.update({ where: { id: admin.id }, data: { failedLogins: 0, lockedUntil: null } });
+    setCookie(res, COOKIES.admin, await this.sessions.create('ADMIN', admin.id, 'FULL', req), POLICY.sessionAbsoluteHours * 3600);
+    await this.audit.record(who, 'admin.login.success', { method: 'password' });
+    return { ok: true, mustChangePassword: admin.mustChangePassword };
+  }
+
+  /** Sets or changes one's own password. The current one is required when a password already exists. */
+  @Post('password')
+  @HttpCode(200)
+  @UseGuards(AdminGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async setPassword(@Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const { current, next } = parse(z.object({ current: z.string().max(200).optional(), next: z.string().max(200) }), body ?? {});
+    const admin = await this.db.adminUser.findUniqueOrThrow({ where: { id: s.admin!.id } });
+    if (admin.passwordHash && !(current && (await verifyPassword(admin.passwordHash, current)))) throw new BadRequestException('Hazırkı parol düzgün deyil');
+    const problems = passwordProblems(next);
+    if (problems.length) throw new BadRequestException(`Parol tələblərə uyğun deyil: ${problems.join(', ')}`);
+    if (current && current === next) throw new BadRequestException('Yeni parol köhnəsindən fərqli olmalıdır');
+    await this.db.adminUser.update({ where: { id: admin.id }, data: { passwordHash: await hashPassword(next), mustChangePassword: false, failedLogins: 0, lockedUntil: null } });
+    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip: clientIp(req) }, 'admin.password.changed');
+    return { ok: true };
+  }
+
   @Get('me')
   @UseGuards(AdminGuard)
-  me(@CurrentSession() s: LoadedSession) {
+  async me(@CurrentSession() s: LoadedSession) {
     const a = s.admin!;
-    return { id: a.id, name: a.name, email: a.email, role: a.role, permissions: a.role === 'SUPER_ADMIN' ? Object.values(Permission) : a.permissions };
+    return { id: a.id, name: a.name, email: a.email, role: a.role, permissions: a.role === 'SUPER_ADMIN' ? Object.values(Permission) : a.permissions, hasPassword: !!a.passwordHash, mustChangePassword: a.mustChangePassword };
   }
 
   @Post('logout')

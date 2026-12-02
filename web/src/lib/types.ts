@@ -15,7 +15,7 @@ export interface Catalog {
   tiers: TierBlock[]; unreadAnnouncements: number;
 }
 export type Permission = 'DEALERS_MANAGE' | 'DEALERS_BLOCK' | 'RESERVATIONS_DECIDE' | 'STOCK_IMPORT' | 'USERS_MANAGE' | 'NETWORK_MANAGE' | 'AUDIT_VIEW' | 'ANNOUNCEMENTS_SEND' | 'COST_VIEW' | 'REPORTS_VIEW' | 'PRICE_APPROVE';
-export interface AdminMe { id: string; name: string; email: string; role: 'ACCOUNT_MANAGER' | 'SUPER_ADMIN'; permissions: Permission[] }
+export interface AdminMe { id: string; name: string; email: string; role: 'ACCOUNT_MANAGER' | 'SUPER_ADMIN'; permissions: Permission[]; hasPassword?: boolean; mustChangePassword?: boolean }
 export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'RESERVATIONS_DECIDE', label: 'Rezervləri təsdiq / rədd etmək', hint: 'Satışı təsdiqləyir, bölmələrin açılmasına təsir edir' },
   { id: 'DEALERS_MANAGE', label: 'Dilerləri idarə etmək', hint: 'Qeydiyyat, məlumat dəyişikliyi, parol sıfırlama' },

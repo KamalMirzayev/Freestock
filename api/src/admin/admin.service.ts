@@ -278,6 +278,17 @@ export class AdminService {
     return a;
   }
 
+  async adminTempPassword(admin: AdminUser, id: string, ip?: string) {
+    if (admin.role !== 'SUPER_ADMIN') throw new ForbiddenException('Admin parolunu yalnız super admin verə bilər');
+    const target = await this.db.adminUser.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('İstifadəçi tapılmadı');
+    const t = await this.issueTempPassword();
+    await this.db.adminUser.update({ where: { id }, data: { passwordHash: t.hash, mustChangePassword: true, failedLogins: 0, lockedUntil: null } });
+    await this.db.session.updateMany({ where: { adminId: id, revokedAt: null }, data: { revokedAt: new Date() } }).catch(() => undefined);
+    await this.audit.record(this.actor(admin, ip), 'admin.password.reset', { adminId: id, email: target.email });
+    return { email: target.email, tempPassword: t.pw };
+  }
+
   async updateAdmin(admin: AdminUser, id: string, input: { name?: string; role?: AdminRole; permissions?: Permission[]; active?: boolean; digestEmail?: boolean; escalations?: boolean }, ip?: string) {
     this.checkGrant(admin, input.role, input.permissions);
     const target = await this.db.adminUser.findUnique({ where: { id } });

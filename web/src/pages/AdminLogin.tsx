@@ -16,12 +16,21 @@ export default function AdminLogin() {
   useLang();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const [cfg, setCfg] = useState<{ microsoft: boolean; devLogin: boolean } | null>(null);
+  const [cfg, setCfg] = useState<{ microsoft: boolean; password?: boolean; devLogin: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(() => (ERRORS[params.get('error') ?? ''] ? t(ERRORS[params.get('error') ?? '']) : takeNotice()));
 
   useEffect(() => {
-    api.get<{ microsoft: boolean; devLogin: boolean }>('/admin/auth/config').then(setCfg).catch((e) => setErr((e as Error).message));
+    api.get<{ microsoft: boolean; password?: boolean; devLogin: boolean }>('/admin/auth/config').then(setCfg).catch((e) => setErr((e as Error).message));
   }, []);
+
+  const pwLogin = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true); setErr('');
+    try { await api.post('/admin/auth/password-login', { email: f.get('email'), password: f.get('password') }); nav('/admin', { replace: true }); }
+    catch (e2) { setErr((e2 as Error).message); setBusy(false); }
+  };
 
   const dev = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -35,10 +44,18 @@ export default function AdminLogin() {
         <div className="acorner"><LangSwitch /><ThemeSwitch dayLabel={t('Gündüz rejimi')} nightLabel={t('Gecə rejimi')} /></div>
         <Brand sub={t('Free Stock · admin paneli')} />
         <h1>{t('Admin girişi')}</h1>
-        <p className="hint" style={{ fontSize: 15 }}>{t('Group Motors korporativ Microsoft 365 hesabınızla daxil olun.')}</p>
+        <p className="hint" style={{ fontSize: 15 }}>{cfg?.microsoft ? t('Group Motors korporativ Microsoft 365 hesabınızla və ya e-poçt və parolla daxil olun.') : t('E-poçt və parolunuzla daxil olun.')}</p>
         {err && <div className="err" role="alert">{err}</div>}
         {cfg?.microsoft && <a className="btn" href="/api/admin/auth/login" style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}>{t('Microsoft 365 ilə daxil ol')}</a>}
-        {cfg && !cfg.microsoft && !cfg.devLogin && <p className="hint">{t('Microsoft 365 girişi hələ qurulmayıb. Super admin serverdəki quraşdırma linki ilə daxil olub bunu "Parametrlər" bölməsində tamamlamalıdır.')}</p>}
+        {cfg?.password && (
+          <form onSubmit={pwLogin} style={{ display: 'grid', gap: 10 }}>
+            {cfg.microsoft && <div className="hint" style={{ textAlign: 'center' }}>{t('və ya')}</div>}
+            <label>{t('E-poçt')}<input name="email" type="email" autoComplete="username" required /></label>
+            <label>{t('Parol')}<input name="password" type="password" autoComplete="current-password" required /></label>
+            <button className={cfg.microsoft ? 'btn ghost' : 'btn'} disabled={busy}>{busy ? t('Yoxlanılır…') : t('Daxil ol')}</button>
+            <p className="hint">{t('Parolunuz yoxdursa və ya unutmusunuzsa, super admindən birdəfəlik parol istəyin.')}</p>
+          </form>
+        )}
         {cfg?.devLogin && (
           <form onSubmit={dev} style={{ display: 'grid', gap: 10 }}>
             <div className="demo">{t('Test rejimi: yalnız lokal mühitdə görünür.')}</div>
