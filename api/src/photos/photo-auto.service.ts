@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, ServiceUnavailableException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import sharp from 'sharp';
 import { config } from '../common/config';
@@ -49,11 +49,16 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
 }
 
 @Injectable()
-export class PhotoAutoService {
+export class PhotoAutoService implements OnApplicationBootstrap {
   private readonly log = new Logger('PhotoAuto');
   private running = false;
 
   constructor(private readonly db: PrismaService) {}
+
+  /** Also look for missing photos shortly after start-up (e.g. after a deploy). */
+  onApplicationBootstrap() {
+    setTimeout(() => void this.fillMissing().catch((e) => this.log.warn(`photo fill failed: ${(e as Error).message}`)), 30_000).unref();
+  }
 
   private async commons(query: string): Promise<Candidate[]> {
     const p = new URLSearchParams({
@@ -87,8 +92,9 @@ export class PhotoAutoService {
 
   /** Downloads, removes the background (if the service is configured) and composes a uniform 16:10 card image. */
   async render(url: string): Promise<Uint8Array<ArrayBuffer>> {
-    // Only download from Wikimedia's image host, whatever the search response says.
-    if (new URL(url).protocol !== 'https:' || new URL(url).hostname !== 'upload.wikimedia.org') throw new Error('unexpected image host');
+    // Only download from Wikimedia's image hosts (originals and thumbnails), whatever the search response says.
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !['upload.wikimedia.org', 'thumb.wikimedia.org'].includes(u.hostname)) throw new Error('unexpected image host');
     const res = await fetch(url, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`download ${res.status}`);
     const len = Number(res.headers.get('content-length') ?? 0);
@@ -124,7 +130,8 @@ export class PhotoAutoService {
         this.log.warn(`photo ${brand} ${model} ${year}: ${c.title} failed: ${(e as Error).message}`);
       }
     }
-    await this.db.photoMiss.upsert({ where: { key: `${brandKey}|${modelKey}|${year}` }, create: { key: `${brandKey}|${modelKey}|${year}` }, update: { triedAt: new Date() } });
+    // Remember a miss (no retry for 7 days) only when nothing suitable was found, not when downloads failed.
+    if (!list.length) await this.db.photoMiss.upsert({ where: { key: `${brandKey}|${modelKey}|${year}` }, create: { key: `${brandKey}|${modelKey}|${year}` }, update: { triedAt: new Date() } });
     return false;
   }
 
