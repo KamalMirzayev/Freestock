@@ -10,7 +10,7 @@ const UA = 'GroupMotorsFreeStock/1.0 (https://diler.groupmotors.az; photo lookup
 const COMMONS = 'https://commons.wikimedia.org/w/api.php';
 /** Licences that allow commercial use and modification (background removal). */
 const LICENCE_OK = /^(cc0|public domain|pd|cc[ -]by(-sa)?[ -](2\.0|2\.5|3\.0|4\.0))/i;
-const BAD_WORDS = /\b(rear|back|heck|interior|inside|cockpit|dashboard|dash|engine|motor bay|seat|seats|trunk|boot|wheel|rim|badge|emblem|logo|light|lamp|taillight|headlight|grille|detail|steering|crash|accident|wreck|damaged|race|rally|police|taxi|modified|tuning|model car|toy|scale|diecast|lego|drawing|sketch|render|patent|brochure|concept|prototype)\b/i;
+const BAD_WORDS = /\b(rear|back|heck|interior|inside|cockpit|dashboard|dash|engine|motor bay|seat|seats|trunk|boot|wheel|rim|badge|emblem|logo|light|lamp|taillight|headlight|grille|detail|steering|crash|accident|wreck|damaged|race|rally|police|taxi|ambulance|ambulans|krankenwagen|rettungswagen|pace car|safety car|fire|firefighter|rescue|bev|modified|tuning|model car|toy|scale|diecast|lego|drawing|sketch|render|patent|brochure|concept|prototype)\b/i;
 const GOOD_WORDS = /\b(front|front[- ]left|front[- ]right|frontal|3\/4|three[- ]quarter|side|profile|exterior)\b/i;
 export const BG = '#f4f6f5';
 
@@ -42,6 +42,7 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   if (years.includes(year)) score += 6;
   else if (years.some((y) => Math.abs(y - year) <= 1)) score += 3;
   else if (years.length && years.every((y) => Math.abs(y - year) > 3)) score -= 6;
+  else if (!years.length) score -= 1;
   if (GOOD_WORDS.test(t)) score += 3;
   if (/\bfront\b/i.test(t) && /\b(left|right)\b/i.test(t)) score += 2;
   score += Math.min(2, c.width / 2000);
@@ -104,16 +105,17 @@ export class PhotoAutoService implements OnApplicationBootstrap {
   }
 
   /** Finds and stores a photo for one model-year. Returns true when one was stored. Never replaces an admin upload. */
-  async fill(brand: string, model: string, year: number, opts: { exclude?: string[]; by?: string; next?: boolean } = {}) {
+  async fill(brand: string, model: string, year: number, opts: { exclude?: string[]; by?: string; next?: boolean; force?: boolean } = {}) {
     const [brandKey, modelKey] = photoKey(brand, model).split('|');
     const existing = await this.db.modelPhoto.findUnique({ where: { brandKey_modelKey_year: { brandKey, modelKey, year } } });
     // An admin upload is only replaced when the admin explicitly asks for another photo.
     if (existing?.source === 'UPLOAD' && !opts.next) return false;
     const exclude = [...new Set([...(existing?.rejected ?? []), ...(opts.exclude ?? []), ...(opts.next && existing?.sourceUrl ? [existing.sourceUrl] : [])])].slice(-50);
+    // force: re-pick an automatic photo from scratch; the current one stays if nothing better renders.
     let list: Awaited<ReturnType<PhotoAutoService['candidates']>>;
     try { list = await this.candidates(brand, model, year, exclude); }
     catch (e) { throw new ServiceUnavailableException(`Şəkil axtarışı əlçatan deyil: ${(e as Error).message}`); }
-    for (const c of list.slice(0, 4)) {
+    for (const c of list.slice(0, 6)) {
       try {
         const data = await this.render(c.url);
         const credit = `${c.artist}, ${c.licence}`.slice(0, 160);
@@ -161,6 +163,34 @@ export class PhotoAutoService implements OnApplicationBootstrap {
     return { filled, skipped: false };
   }
 
+  /** Searches again for every automatic photo under the current rules (admin uploads are kept). */
+  async refreshAuto() {
+    const rows = await this.db.modelPhoto.findMany({ where: { source: 'AUTO' }, select: { brand: true, model: true, year: true, sourceUrl: true } });
+    let done = 0;
+    for (const r of rows) {
+      try { if (await this.fill(r.brand, r.model, r.year, { by: 'Avtomatik (yeniləndi)', force: true })) done++; } catch (e) { this.log.warn(`refresh ${r.brand} ${r.model} ${r.year} failed: ${(e as Error).message}`); }
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    return { total: rows.length, done };
+  }
+
+  /** Re-composes automatic photos from their Commons source (e.g. after the card layout changed). Admin uploads are left alone. */
+  async rerenderAuto() {
+    const rows = await this.db.modelPhoto.findMany({ where: { source: 'AUTO' }, select: { id: true, brand: true, model: true, year: true, sourceUrl: true } });
+    let done = 0;
+    for (const r of rows) {
+      try {
+        const c = (await this.candidates(r.brand, r.model, r.year)).find((x) => x.page === r.sourceUrl);
+        if (!c) { this.log.warn(`rerender ${r.brand} ${r.model} ${r.year}: source not found, kept`); continue; }
+        const data = await this.render(c.url);
+        await this.db.modelPhoto.update({ where: { id: r.id }, data: { data, bytes: data.length } });
+        done++;
+      } catch (e) { this.log.warn(`rerender ${r.brand} ${r.model} ${r.year} failed: ${(e as Error).message}`); }
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    return { total: rows.length, done };
+  }
+
   @Cron('0 30 4 * * *', { timeZone: 'Asia/Baku' })
   nightly() { return this.fillMissing(); }
 }
@@ -184,11 +214,13 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string): Promis
     } catch { /* fall back to the original photo */ }
   }
   if (cut) cut = await keepLargestSubject(cut);
+  // A car cut off by the photo's own frame looks broken on a card: let the caller try the next photo.
+  if (cut && (await touchesFrame(cut))) throw new Error('car is cut off by the photo frame');
   if (cut) {
-    const car = await sharp(cut).trim({ threshold: 10 }).resize({ width: Math.round(W * 0.86), height: Math.round(H * 0.74), fit: 'inside' }).png().toBuffer();
+    const car = await sharp(cut).trim({ threshold: 10 }).resize({ width: Math.round(W * 0.96), height: Math.round(H * 0.88), fit: 'inside' }).png().toBuffer();
     const m = await sharp(car).metadata();
     const cw = m.width!, ch = m.height!;
-    const left = Math.round((W - cw) / 2), top = Math.round(H * 0.56 - ch / 2);
+    const left = Math.round((W - cw) / 2), top = Math.round(Math.min(H * 0.53 - ch / 2, H - ch - 14));
     const shadow = Buffer.from(`<svg width="${W}" height="${H}"><defs><filter id="b"><feGaussianBlur stdDeviation="14"/></filter></defs><ellipse cx="${W / 2}" cy="${top + ch - 6}" rx="${cw * 0.46}" ry="${Math.max(10, ch * 0.05)}" fill="#000" opacity=".18" filter="url(#b)"/></svg>`);
     const out = await sharp({ create: { width: W, height: H, channels: 3, background: BG } })
       .composite([{ input: shadow, left: 0, top: 0 }, { input: car, left, top }])
@@ -197,6 +229,17 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string): Promis
   }
   const out = await sharp(base).resize({ width: W, height: H, fit: 'cover', position: 'attention' }).webp({ quality: 84 }).toBuffer();
   return new Uint8Array(out);
+}
+
+/** True when the visible subject reaches the left, right or top edge of the image (part of the car is outside the photo). */
+export async function touchesFrame(cut: Buffer): Promise<boolean> {
+  const { data, info } = await sharp(cut).ensureAlpha().extractChannel(3).resize({ width: 400, height: 400, fit: 'inside' }).raw().toBuffer({ resolveWithObject: true });
+  const w = info.width, h = info.height;
+  let left = 0, right = 0, top = 0;
+  for (let y = 0; y < h; y++) { if (data[y * w] > 128) left++; if (data[y * w + w - 1] > 128) right++; }
+  for (let x = 0; x < w; x++) if (data[x] > 128) top++;
+  // A few pixels can be a mirror or antenna; a real cut leaves a long edge.
+  return left > h * 0.08 || right > h * 0.08 || top > w * 0.15;
 }
 
 /**
