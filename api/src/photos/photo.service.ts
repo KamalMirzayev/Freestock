@@ -80,7 +80,7 @@ export class PhotoService {
     let data: Uint8Array<ArrayBuffer>;
     try {
       // Re-encode: strips metadata (EXIF/GPS), normalises size, and neutralises crafted files.
-      data = await sharp(buf, { limitInputPixels: 40_000_000 }).rotate().resize({ width: 1280, height: 800, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toBuffer().then((b) => new Uint8Array(b));
+      data = await sharp(buf, { limitInputPixels: 40_000_000 }).rotate().resize({ width: 1600, height: 1000, fit: 'inside', withoutEnlargement: true }).webp({ quality: 90 }).toBuffer().then((b) => new Uint8Array(b));
     } catch {
       throw new BadRequestException('Şəkil oxunmadı');
     }

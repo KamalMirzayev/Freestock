@@ -42,10 +42,10 @@ describe('card image', () => {
     expect(a[100 * W + 100]).toBeGreaterThan(200);
     expect(a[100 * W + 335]).toBeLessThan(30);
   });
-  it('falls back to a cropped photo without the background service', async () => {
+  it('falls back to the whole photo without the background service', async () => {
     const src = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#888' } }).jpeg().toBuffer();
     const meta = await sharp(Buffer.from(await composeCardImage(src))).metadata();
-    expect([meta.format, meta.width, meta.height]).toEqual(['webp', 1280, 800]);
+    expect([meta.format, meta.width, meta.height]).toEqual(['webp', 1600, 1000]);
   });
 });
 

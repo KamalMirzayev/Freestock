@@ -29,7 +29,7 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   if (!LICENCE_OK.test(c.licence)) return null;
   const t = c.title.replace(/\.(jpe?g|png|webp|tiff?)$/i, '').replace(/_/g, ' ');
   if (BAD_WORDS.test(t)) return null;
-  if (c.width < 1000 || c.width / c.height < 1.2 || c.width / c.height > 2.4) return null;
+  if (c.width < 1200 || c.width / c.height < 1.2 || c.width / c.height > 2.4) return null;
   // The model name must appear as whole words in order ("Seal U" must not match "Sealion").
   const tt = tokens(t), mt = tokens(model);
   const at = tt.findIndex((_, i) => mt.every((w, j) => tt[i + j] === w));
@@ -76,7 +76,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
   private async commons(query: string): Promise<Candidate[]> {
     const p = new URLSearchParams({
       action: 'query', format: 'json', generator: 'search', gsrsearch: `${query} filetype:bitmap`, gsrnamespace: '6', gsrlimit: '30',
-      prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiextmetadatafilter: 'LicenseShortName|Artist', iiurlwidth: '1600',
+      prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiextmetadatafilter: 'LicenseShortName|Artist', iiurlwidth: '2400',
     });
     const res = await fetch(`${COMMONS}?${p}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`commons ${res.status}`);
@@ -217,8 +217,8 @@ export class PhotoAutoService implements OnApplicationBootstrap {
  * light uniform background with a soft shadow, 1280x800 WebP.
  */
 export async function composeCardImage(src: Buffer, imgprocUrl?: string, allowPlain = true): Promise<Uint8Array<ArrayBuffer>> {
-  const W = 1280, H = 800;
-  const base = await sharp(src, { limitInputPixels: 60_000_000 }).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  const W = 1600, H = 1000;
+  const base = await sharp(src, { limitInputPixels: 60_000_000 }).rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   let cut: Buffer | null = null;
   if (imgprocUrl) {
     try {
@@ -248,14 +248,14 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string, allowPl
     const shadow = Buffer.from(`<svg width="${W}" height="${H}"><defs><filter id="b"><feGaussianBlur stdDeviation="14"/></filter></defs><ellipse cx="${W / 2}" cy="${top + ch - 6}" rx="${cw * 0.46}" ry="${Math.max(10, ch * 0.05)}" fill="#000" opacity=".18" filter="url(#b)"/></svg>`);
     const out = await sharp({ create: { width: W, height: H, channels: 3, background: BG } })
       .composite([{ input: shadow, left: 0, top: 0 }, { input: car, left, top }])
-      .webp({ quality: 86 }).toBuffer();
+      .webp({ quality: 90 }).toBuffer();
       return new Uint8Array(out);
   }
   if (imgprocUrl && !allowPlain) throw new Error('background could not be removed');
   // The whole photo, never cropped: fitted inside the card over a blurred copy of itself.
   const bg = await sharp(base).resize({ width: W, height: H, fit: 'cover' }).blur(30).modulate({ brightness: 1.05 }).toBuffer();
   const fg = await sharp(base).resize({ width: W, height: H, fit: 'inside' }).toBuffer({ resolveWithObject: true });
-  const out = await sharp(bg).composite([{ input: fg.data, left: Math.round((W - fg.info.width) / 2), top: Math.round((H - fg.info.height) / 2) }]).webp({ quality: 86 }).toBuffer();
+  const out = await sharp(bg).composite([{ input: fg.data, left: Math.round((W - fg.info.width) / 2), top: Math.round((H - fg.info.height) / 2) }]).webp({ quality: 90 }).toBuffer();
   return new Uint8Array(out);
 }
 
