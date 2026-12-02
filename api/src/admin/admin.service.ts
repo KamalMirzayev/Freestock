@@ -6,6 +6,7 @@ import { POLICY } from '../common/config';
 import { hashPassword, newTempPassword } from '../common/crypto';
 import { ageInDays, arrivalCutoff, periodOf } from '../common/time';
 import { FreeStockService } from '../dealer/free-stock.service';
+import { SettingsService } from '../settings/settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { DealerAlertsService } from '../dealer/dealer-alerts.service';
 import { hasPermission } from '../auth/guards';
@@ -25,6 +26,7 @@ export class AdminService {
     private readonly sessions: SessionService,
     private readonly freeStock: FreeStockService,
     private readonly alerts: DealerAlertsService,
+    private readonly settings: SettingsService,
   ) {}
 
   private actor(a: AdminUser, ip?: string) { return { type: 'ADMIN' as const, id: a.id, label: a.name, ip }; }
@@ -301,7 +303,7 @@ export class AdminService {
       .map((c) => {
         const age = ageInDays(c.arrivalDate, now);
         return {
-          id: c.id, vin: c.vin, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm,
+          id: c.id, vin: c.vin, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm, location: c.location, condition: c.condition,
           arrivalDate: c.arrivalDate, ...this.prices(admin, c), status: c.status, age, tier: tierForAge(age)?.id ?? null,
           dealer: c.reservations[0]?.dealer.name ?? c.sale?.dealer.name ?? null,
           pendingPrice: c.priceRequests.length > 0,
@@ -323,7 +325,7 @@ export class AdminService {
     return {
       available: cars.filter((c) => c.status === 'AVAILABLE').length,
       reserved: cars.filter((c) => c.status === 'RESERVED').length,
-      soldThisMonth: sold, value, byTier,
+      soldThisMonth: sold, value, byTier, fx: await this.settings.stockRate(),
       lastImport: lastImport && { at: lastImport.createdAt, fileName: lastImport.fileName, mode: lastImport.mode, added: lastImport.added, updated: lastImport.updated, removed: lastImport.removed },
     };
   }

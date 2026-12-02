@@ -30,6 +30,7 @@ import { ApiKeyGuard, IntegrationAdminController, IntegrationController } from '
 import { IntegrationService } from './integration/integration.service';
 import { SettingsController, SetupController } from './settings/settings.controller';
 import { SettingsService } from './settings/settings.service';
+import { FxService } from './settings/fx.service';
 import { SetupService } from './settings/setup.service';
 
 @Controller('health')
@@ -46,7 +47,7 @@ class HealthController {
   imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }])],
   controllers: [HealthController, DealerAuthController, AdminAuthController, DealerController, AdminController, PhotoController, ReportsController, DigestController, IntegrationController, IntegrationAdminController, SettingsController, SetupController],
   providers: [
-    SettingsService, SetupService,
+    SettingsService, SetupService, FxService,
     PhotoService, NotifyService, DealerAlertsService, IntegrationService, ApiKeyGuard,
     ReportsService,
     DigestService,

@@ -18,6 +18,9 @@ export const SETTINGS = {
   'entra.clientId': { secret: false, env: 'ENTRA_CLIENT_ID', check: z.string().trim().regex(guid, 'Client ID GUID formatında olmalıdır') },
   'entra.clientSecret': { secret: true, env: 'ENTRA_CLIENT_SECRET', check: z.string().trim().min(10).max(200) },
   'mail.sender': { secret: false, env: 'MAIL_SENDER', check: z.string().trim().email('Göndərən e-poçt düzgün deyil').max(200) },
+  'stock.currency': { secret: false, env: 'STOCK_CURRENCY', check: z.enum(['AZN', 'USD'], 'Valyuta AZN və ya USD olmalıdır') },
+  'fx.usdAzn': { secret: false, env: 'FX_USD_AZN', check: z.string().trim().regex(/^\d{1,2}(\.\d{1,4})?$/, 'Kurs rəqəm olmalıdır, məs. 1.7').refine((v) => Number(v) >= 0.5 && Number(v) <= 10, 'Kurs 0.5 ilə 10 arasında olmalıdır') },
+  'fx.auto': { secret: false, env: 'FX_AUTO', check: z.enum(['on', 'off']) },
   'teams.webhookUrl': { secret: true, env: 'TEAMS_WEBHOOK_URL', check: z.string().trim().url('Teams ünvanı düzgün deyil').startsWith('https://', 'Teams ünvanı https ilə başlamalıdır').max(2000) },
 } as const;
 export type SettingKey = keyof typeof SETTINGS;
@@ -62,6 +65,19 @@ export class SettingsService {
   async entra(): Promise<EntraSettings | null> {
     const [tenantId, clientId, clientSecret] = await Promise.all([this.get('entra.tenantId'), this.get('entra.clientId'), this.get('entra.clientSecret')]);
     return tenantId && clientId && clientSecret ? { tenantId, clientId, clientSecret } : null;
+  }
+
+  /** Multiplier from the stock file's currency to manats: the USD rate, or 1 for files in AZN. */
+  async stockRate(): Promise<{ currency: 'USD' | 'AZN'; rate: number }> {
+    if ((await this.get('stock.currency')) === 'AZN') return { currency: 'AZN', rate: 1 };
+    const rate = Number(await this.get('fx.usdAzn'));
+    return { currency: 'USD', rate: rate > 0 ? rate : 1.7 };
+  }
+
+  /** Stores a rate fetched automatically (no admin, no audit entry; the log records it). */
+  async setRateFromBank(rate: string) {
+    await this.db.setting.upsert({ where: { key: 'fx.usdAzn' }, create: { key: 'fx.usdAzn', value: rate, updatedById: null }, update: { value: rate, updatedById: null } });
+    this.cache = null;
   }
 
   /** One MSAL client per Entra configuration; rebuilt when the settings change. */

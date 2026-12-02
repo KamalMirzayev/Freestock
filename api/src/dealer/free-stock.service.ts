@@ -78,7 +78,7 @@ export class FreeStockService {
       }
       const res = c.reservations[0];
       bucket.cars.push({
-        id: c.id, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm,
+        id: c.id, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm, location: c.location, condition: c.condition,
         vinTail: c.vin.slice(-6), age, photoUrl: photoFor(c.brand, c.model, c.year)?.url ?? null, photoCredit: photoFor(c.brand, c.model, c.year)?.credit ?? null,
         price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price),
         previousPromo2Price: c.previousPrice ? Number(c.previousPrice) : null,

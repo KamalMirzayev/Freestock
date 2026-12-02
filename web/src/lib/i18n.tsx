@@ -70,6 +70,14 @@ const PATTERNS: [RegExp, string, string][] = [
 
 // [ru, en] keyed by the Azerbaijani text.
 const D: Record<string, [string, string]> = {
+  "Bakı": ["Баку", "Baku"],
+  "Tbilisi": ["Тбилиси", "Tbilisi"],
+  "Türkiyə": ["Турция", "Türkiye"],
+  "Alat": ["Алят", "Alat"],
+  "Yoldadır": ["В пути", "In transit"],
+  "Zədəli": ["Повреждён", "Damaged"],
+  "Yer": ["Местонахождение", "Location"],
+  "Vəziyyət": ["Состояние", "Condition"],
   // header, common
   'Free Stock · diler portalı': ['Free Stock · портал дилера', 'Free Stock · dealer portal'],
   'Gecə rejimi': ['Тёмная тема', 'Dark mode'],

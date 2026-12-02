@@ -32,6 +32,17 @@ export const api = {
 };
 
 export const money = (n: number) => new Intl.NumberFormat('az-AZ', { maximumFractionDigits: 0 }).format(n).replace(/,/g, ' ') + ' ₼';
+/** Where the car is, from the stock file's Location column. */
+export const placeLabel = (loc: string) => {
+  const l = loc.trim().toLowerCase();
+  if (!l) return '';
+  if (l.startsWith('git')) return t('Yoldadır');
+  if (l.startsWith('baku') || l.startsWith('bakı')) return t('Bakı');
+  if (l.startsWith('alat')) return t('Alat');
+  if (l.startsWith('tbilisi') || l.startsWith('tiflis')) return t('Tbilisi');
+  if (l.startsWith('turk') || l.startsWith('türk')) return t('Türkiyə');
+  return loc.trim();
+};
 export const dt = (s: string | Date) => new Intl.DateTimeFormat('az-AZ', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(s));
 export const d = (s: string | Date) => new Intl.DateTimeFormat('az-AZ', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(s));
 export const left = (until: string | Date) => {

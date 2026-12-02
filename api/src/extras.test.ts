@@ -146,3 +146,18 @@ describe('panel settings', () => {
     expect(SETTINGS['sms.sender'].check.safeParse('Twelve-chars').success).toBe(false);
   });
 });
+
+describe('stock file in dollars', () => {
+  it('reads the Central Bank USD rate', async () => {
+    const { cbarUsdRate } = await import('./settings/fx.service');
+    expect(cbarUsdRate('<ValCurs><ValType Type="Xarici valyutalar"><Valute Code="EUR"><Nominal>1</Nominal><Value>1.98</Value></Valute><Valute Code="USD"><Nominal>1</Nominal><Name>1 ABŞ dolları</Name><Value>1.7</Value></Valute></ValType></ValCurs>')).toBe('1.7');
+    expect(cbarUsdRate('<ValCurs></ValCurs>')).toBeNull();
+  });
+  it('converts prices at the rate and keeps damaged cars', () => {
+    const r = { vin: 'JTMABC12345678901', brand: 'TOYOTA', model: 'RAV4', trim: '', year: 2025, color: '', mileageKm: 0, arrivalDate: new Date('2026-01-01'), price: NaN, promo1Price: 30000, promo2Price: 29800, promo3Price: 27000.4, location: 'Baku', condition: 'Damaged' };
+    const { rows, errors } = validateRows([{ n: 1, r }, { n: 2, r: { ...r, vin: 'JTMABC12345678902', brand: 'Trade in' } }], new Date('2026-06-01'), 1.7);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ price: 51000, promo1Price: 51000, promo2Price: 50660, promo3Price: 45901, location: 'Baku', condition: 'DAMAGED' });
+    expect(errors[0].message).toBe('Trade-in maşın, yüklənmədi');
+  });
+});

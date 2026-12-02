@@ -6,6 +6,7 @@ import { hasPermission } from '../auth/guards';
 import { DealerAlertsService } from '../dealer/dealer-alerts.service';
 import { arrivalCutoff } from '../common/time';
 import { BRANDS, canonicalBrand } from './brands';
+import { SettingsService } from '../settings/settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Accepted column headers (Azerbaijani or English, case-insensitive). */
@@ -14,7 +15,7 @@ const COLUMNS: Record<string, string[]> = {
   brand: ['marka', 'brend', 'brand', 'make'],
   model: ['model'],
   trim: ['komplektasiya', 'komplektasiyası', 'kompl.', 'trim', 'grade', 'versiya'],
-  year: ['il', 'istehsal ili', 'buraxılış ili', 'year'],
+  year: ['il', 'istehsal ili', 'buraxılış ili', 'year', 'produc. year', 'production year', 'product year', 'model year'],
   color: ['rəng', 'reng', 'color', 'colour'],
   mileageKm: ['yürüş', 'yurus', 'yürüş (km)', 'km', 'mileage'],
   arrivalDate: ['anbara giriş tarixi', 'giriş tarixi', 'giris tarixi', 'arrival date', 'stock date'],
@@ -23,21 +24,34 @@ const COLUMNS: Record<string, string[]> = {
   promo1Price: ['promo 1', 'promo1', 'promo 1 qiyməti'],
   promo2Price: ['promo 2', 'promo2', 'promo 2 qiyməti'],
   promo3Price: ['promo 3', 'promo3', 'promo 3 qiyməti'],
+  location: ['location', 'yer', 'məkan', 'lokasiya', 'anbar'],
+  condition: ['status', 'vəziyyət', 'veziyyet', 'condition'],
 };
-/** Columns that may be absent: promo 2 is computed; one of arrival date / days in stock is enough. */
-const OPTIONAL = new Set(['trim', 'mileageKm', 'promo2Price', 'arrivalDate', 'daysInStock', 'color']);
+/**
+ * Columns that may be absent: promo 2 is computed from Promo 1, the sale price defaults to Promo 1,
+ * and one of arrival date / days in stock is enough.
+ */
+const OPTIONAL = new Set(['trim', 'mileageKm', 'promo2Price', 'arrivalDate', 'daysInStock', 'color', 'price', 'location', 'condition']);
 
-/** Promo 2 is Promo 1 less 1%, rounded to whole manats. */
+/** Default Promo 2: Promo 1 less 1%, rounded to whole currency units. */
 export const promo2From = (promo1: number) => Math.round(promo1 * 0.99);
 
 export interface ImportRow {
   vin: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; arrivalDate: Date;
   price: number; promo1Price: number; promo2Price: number; promo3Price: number;
+  location: string;
+  condition: '' | 'DAMAGED';
 }
 /** One row as read from Excel or the integration API, before validation. */
 export interface RawRow {
   vin: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; arrivalDate: Date | null;
+  /** NaN or 0 when the file has no sale price: Promo 1 is used. */
   price: number; promo1Price: number; promo3Price: number;
+  /** NaN when absent: computed from Promo 1. */
+  promo2Price?: number;
+  location?: string;
+  /** e.g. "Damaged": such cars are not loaded. */
+  condition?: string;
 }
 export interface RowError { row: number; message: string; warning?: boolean }
 
@@ -72,28 +86,39 @@ const num = (v: ExcelJS.CellValue) => {
 };
 
 /** Validates and normalises rows from any source (Excel or the integration API). */
-export function validateRows(raw: { n: number; r: RawRow }[], today = new Date()): { rows: ImportRow[]; errors: RowError[] } {
+/** `rate` converts the source prices to manats (the USD rate for files in dollars, 1 for manats). */
+export function validateRows(raw: { n: number; r: RawRow }[], today = new Date(), rate = 1): { rows: ImportRow[]; errors: RowError[] } {
   const rows: ImportRow[] = [];
   const errors: RowError[] = [];
   const seen = new Set<string>();
   for (const { n, r: x } of raw) {
+    const { condition, ...rest } = x;
+    const m = (v: number) => Math.round(v * rate);
     const r: ImportRow = {
-      ...x, vin: x.vin.toUpperCase().replace(/\s/g, ''), brand: x.brand.trim(), model: x.model.trim(), trim: x.trim.trim().slice(0, 80), color: x.color.trim() || '—',
-      mileageKm: Math.round(x.mileageKm || 0), arrivalDate: x.arrivalDate as Date, promo2Price: promo2From(x.promo1Price),
+      ...rest, vin: x.vin.toUpperCase().replace(/\s/g, ''), brand: x.brand.trim(), model: x.model.trim(), trim: x.trim.trim().slice(0, 80), color: x.color.trim() || '—',
+      mileageKm: Math.round(x.mileageKm || 0), arrivalDate: x.arrivalDate as Date,
+      promo1Price: m(x.promo1Price), promo3Price: m(x.promo3Price),
+      price: m(x.price > 0 ? x.price : x.promo1Price),
+      promo2Price: x.promo2Price !== undefined && x.promo2Price > 0 ? m(x.promo2Price) : promo2From(m(x.promo1Price)),
+      location: (x.location ?? '').trim().slice(0, 40),
+      condition: /damage|zədə|zede|hasar/i.test(condition ?? '') ? 'DAMAGED' : '',
     };
     const problem = (() => {
       if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(r.vin)) return 'VIN düzgün deyil';
       if (seen.has(r.vin)) return 'VIN faylda təkrarlanır';
       if (!r.brand || !r.model) return 'Marka və ya model boşdur';
+      if (/trade[\s-]*in/i.test(`${r.brand} ${r.location}`)) return 'Trade-in maşın, yüklənmədi';
       const brand = canonicalBrand(r.brand);
       if (!brand) return `Marka dəstəklənmir: ${r.brand} (yalnız ${BRANDS.join(', ')})`;
       r.brand = brand;
       if (r.model.length > 80) return 'Model adı çox uzundur';
       if (!Number.isInteger(r.year) || r.year < 2000 || r.year > today.getFullYear() + 1) return 'İstehsal ili düzgün deyil';
       if (!r.arrivalDate || Number.isNaN(r.arrivalDate.getTime()) || r.arrivalDate > today) return 'Anbara giriş tarixi / stokda qalma günü düzgün deyil';
+      if (!(x.promo1Price > 0)) return 'Promo 1 boşdur';
       if (!(r.price > 0) || r.price > 10_000_000) return 'Satış qiyməti düzgün deyil';
       if (!(r.promo1Price > 0) || r.promo1Price > r.price) return 'Promo 1 boşdur və ya satış qiymətindən böyükdür';
       if (!(r.promo3Price > 0) || r.promo3Price > 10_000_000) return 'Promo 3 boşdur';
+      if (r.promo2Price > r.promo1Price) return 'Promo 2 Promo 1-dən böyük ola bilməz';
       return null;
     })();
     if (problem) { errors.push({ row: n, message: problem }); continue; }
@@ -105,7 +130,7 @@ export function validateRows(raw: { n: number; r: RawRow }[], today = new Date()
   return { rows, errors };
 }
 
-export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow[]; errors: RowError[] }> {
+export async function parseStockWorkbook(buf: Buffer, rate = 1): Promise<{ rows: ImportRow[]; errors: RowError[] }> {
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
@@ -132,24 +157,25 @@ export async function parseStockWorkbook(buf: Buffer): Promise<{ rows: ImportRow
     const vin = text(g('vin'));
     if (!vin && !text(g('model'))) return; // blank line
     const days = idx.daysInStock ? num(g('daysInStock')) : NaN;
-    const arrival = idx.arrivalDate && text(g('arrivalDate')) ? toDate(g('arrivalDate')) : Number.isInteger(days) && days >= 0 ? arrivalCutoff(days, today) : null;
+    const arrival = idx.arrivalDate && text(g('arrivalDate')) ? toDate(g('arrivalDate')) : Number.isFinite(days) && days >= 0 ? arrivalCutoff(Math.round(days), today) : null;
     raw.push({ n, r: {
       vin, brand: text(g('brand')), model: text(g('model')), trim: text(g('trim')), year: num(g('year')), color: text(g('color')),
-      mileageKm: num(g('mileageKm')) || 0, arrivalDate: arrival, price: num(g('price')), promo1Price: num(g('promo1Price')), promo3Price: num(g('promo3Price')),
+      mileageKm: num(g('mileageKm')) || 0, arrivalDate: arrival, price: idx.price ? num(g('price')) : NaN, promo1Price: num(g('promo1Price')), promo3Price: num(g('promo3Price')),
+      promo2Price: idx.promo2Price ? num(g('promo2Price')) : undefined, location: text(g('location')), condition: text(g('condition')),
     } });
   });
-  return validateRows(raw, today);
+  return validateRows(raw, today, rate);
 }
 
 /** Fields an import writes, in the form stored in the change history. */
-const TRACKED = ['brand', 'model', 'trim', 'year', 'color', 'mileageKm', 'arrivalDate', 'price', 'promo1Price', 'promo2Price', 'promo3Price'] as const;
+const TRACKED = ['brand', 'model', 'trim', 'year', 'color', 'mileageKm', 'location', 'condition', 'arrivalDate', 'price', 'promo1Price', 'promo2Price', 'promo3Price'] as const;
 type Snap = Record<(typeof TRACKED)[number] | 'status', string | number>;
 const snapOf = (c: Pick<Car, (typeof TRACKED)[number] | 'status'>): Snap => ({
-  brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm, arrivalDate: c.arrivalDate.toISOString().slice(0, 10),
+  brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm, location: c.location, condition: c.condition, arrivalDate: c.arrivalDate.toISOString().slice(0, 10),
   price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price), promo3Price: Number(c.promo3Price), status: c.status,
 });
 const rowSnap = (r: ImportRow): Omit<Snap, 'status'> => ({
-  brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate.toISOString().slice(0, 10),
+  brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, location: r.location, condition: r.condition, arrivalDate: r.arrivalDate.toISOString().slice(0, 10),
   price: r.price, promo1Price: r.promo1Price, promo2Price: r.promo2Price, promo3Price: r.promo3Price,
 });
 
@@ -175,12 +201,18 @@ export interface ImportSource { kind: 'EXCEL' | 'API'; fileName: string; created
 @Injectable()
 export class StockImportService {
   private readonly log = new Logger('StockImport');
-  constructor(private readonly db: PrismaService, private readonly audit: AuditService, private readonly alerts: DealerAlertsService) {}
+  constructor(private readonly db: PrismaService, private readonly audit: AuditService, private readonly alerts: DealerAlertsService, private readonly settings: SettingsService) {}
+
+  /** Currency of incoming stock prices and the rate that turns them into manats. */
+  rate() {
+    return this.settings.stockRate();
+  }
 
   /** Excel upload from the admin panel. */
   async import(admin: AdminUser, fileName: string, buf: Buffer, mode: ImportMode, ip?: string) {
-    const { rows, errors } = await parseStockWorkbook(buf);
-    return this.apply({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, { kind: 'EXCEL', fileName, createdById: admin.id, createdBy: admin.name }, rows, errors, mode);
+    const fx = await this.rate();
+    const { rows, errors } = await parseStockWorkbook(buf, fx.rate);
+    return this.apply({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, { kind: 'EXCEL', fileName, createdById: admin.id, createdBy: admin.name }, rows, errors, mode, fx);
   }
 
   /**
@@ -189,7 +221,7 @@ export class StockImportService {
    * Reserved and sold cars keep their status; only their data fields are updated.
    * Every change is stored so the batch can be reviewed and rolled back.
    */
-  async apply(actor: Actor, src: ImportSource, rows: ImportRow[], errors: RowError[], mode: ImportMode) {
+  async apply(actor: Actor, src: ImportSource, rows: ImportRow[], errors: RowError[], mode: ImportMode, fx: { currency: 'USD' | 'AZN'; rate: number } = { currency: 'AZN', rate: 1 }) {
     if (!rows.length) throw new BadRequestException({ message: 'Faylda düzgün sətir tapılmadı', errors: errors.slice(0, 50) });
     const dropped: string[] = [];
     const result = await this.db.$transaction(async (tx) => {
@@ -200,7 +232,7 @@ export class StockImportService {
       for (const r of rows) {
         const D = (n: number) => new Prisma.Decimal(n);
         const data = {
-          brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, arrivalDate: r.arrivalDate,
+          brand: r.brand, model: r.model, trim: r.trim, year: r.year, color: r.color, mileageKm: r.mileageKm, location: r.location, condition: r.condition, arrivalDate: r.arrivalDate,
           price: D(r.price), promo1Price: D(r.promo1Price), promo2Price: D(r.promo2Price), promo3Price: D(r.promo3Price),
         };
         const cur = existing.get(r.vin);
@@ -233,9 +265,9 @@ export class StockImportService {
       await tx.importBatch.update({ where: { id: batch.id }, data: { added, updated, removed, errors: errors.slice(0, 200) as unknown as Prisma.InputJsonValue } });
       return { id: batch.id, added, updated, removed, unchanged };
     }, { timeout: 120_000 });
-    await this.audit.record(actor, 'stock.import', { fileName: src.fileName, source: src.kind, mode, ...result, errors: errors.length });
+    await this.audit.record(actor, 'stock.import', { fileName: src.fileName, source: src.kind, mode, ...result, errors: errors.length, currency: fx.currency, rate: fx.rate });
     void this.alerts.afterStockChange(dropped).catch((e) => this.log.error(`alerts failed: ${(e as Error).message}`));
-    return { ...result, errors };
+    return { ...result, errors, fx };
   }
 
   async history() {

@@ -1,7 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brand, Modal, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
-import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
+import { api, ApiError, d, dt, left, money, periodLabel, placeLabel } from '../lib/api';
 import { AdminMe, Permission, PERMISSIONS, tierLabel, TierId, unlockText } from '../lib/types';
 import { LangSwitch, t, tServer, useLang } from '../lib/i18n';
 
@@ -426,8 +426,8 @@ function Dealers({ me }: { me: AdminMe }) {
 }
 
 // ---------------- Stock ----------------
-interface CarRow { id: string; vin: string; brand: string; model: string; trim: string; year: number; color: string; arrivalDate: string; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null; previousPromo2Price: number | null; status: string; age: number; tier: TierId | null; dealer: string | null; pendingPrice?: boolean }
-interface Summary { available: number; reserved: number; soldThisMonth: number; value: number; byTier: Record<TierId, number>; lastImport: { at: string; fileName: string; mode: string; added: number; updated: number; removed: number } | null }
+interface CarRow { id: string; vin: string; brand: string; model: string; trim: string; year: number; color: string; location?: string; condition?: string; arrivalDate: string; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null; previousPromo2Price: number | null; status: string; age: number; tier: TierId | null; dealer: string | null; pendingPrice?: boolean }
+interface Summary { available: number; reserved: number; soldThisMonth: number; value: number; byTier: Record<TierId, number>; lastImport: { at: string; fileName: string; mode: string; added: number; updated: number; removed: number } | null; fx?: { currency: 'USD' | 'AZN'; rate: number } }
 const STATUS: Record<string, [string, string]> = { AVAILABLE: ['Açıq', 'tag'], RESERVED: ['Rezerv', 'tag res'], SOLD: ['Satılıb', 'tag sold'], REMOVED: ['Stokdan çıxıb', 'tag'] };
 
 function Stock({ me }: { me: AdminMe }) {
@@ -437,7 +437,7 @@ function Stock({ me }: { me: AdminMe }) {
   const [list, reload] = useData<CarRow[]>(`/admin/stock?${new URLSearchParams({ ...(tier && { tier }), ...(status && { status }), ...(q && { q }) })}`);
   const [sum, reloadSum] = useData<Summary>('/admin/stock/summary');
   const [mode, setMode] = useState('DAILY');
-  const [result, setResult] = useState<{ added: number; updated: number; removed: number; errors: { row: number; message: string; warning?: boolean }[] } | null>(null);
+  const [result, setResult] = useState<{ added: number; updated: number; removed: number; errors: { row: number; message: string; warning?: boolean }[]; fx?: { currency: 'USD' | 'AZN'; rate: number } } | null>(null);
   const [price, setPrice] = useState<CarRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -464,7 +464,8 @@ function Stock({ me }: { me: AdminMe }) {
         <div className="rule" style={{ marginBottom: 24, display: 'grid', gap: 10 }}>
           <h3 style={{ fontSize: 18 }}>{t('Excel ilə stok yükləmə')}</h3>
           <p>{sum?.lastImport ? <>{t('Son yükləmə:')}{' '}{dt(sum.lastImport.at)} · {sum.lastImport.fileName} · {sum.lastImport.added}{' '}{t('yeni,')}{' '}{sum.lastImport.updated}{' '}{t('yenilənən')}{sum.lastImport.removed ? t(', {n} çıxarılan', { n: sum.lastImport.removed }) : ''}.</> : t('Hələ yükləmə edilməyib.')}</p>
-          <p>{t('Sütunlar:')}{' '}<b>{t('VIN, Marka, Model, Komplektasiya, İstehsal ili, Rəng, Anbara giriş tarixi')}</b>{' '}{t('(və ya')}{' '}<b>{t('Stokda qalma günü')}</b>), <b>{t('Satış qiyməti, Promo 1, Promo 3')}</b>{t('. Marka: Toyota, Mazda, Mitsubishi və ya BYD. Promo 2 avtomatik hesablanır (Promo 1 − 1%). Eyni VIN yenidən yüklənəndə məlumatlar yenilənir.')}</p>
+          <p>{t('Sütunlar:')}{' '}<b>{t('VIN, Brand, Model, Grade, Produc. Year, Color, Days in stock, Promo 1, Promo 3')}</b>{t('. İstəyə bağlı: Satış qiyməti (yoxdursa Promo 1 götürülür), Promo 2 (yoxdursa Promo 1 − 1%), Location, Status (Damaged olanlar "Zədəli" nişanı ilə göstərilir). Marka: Toyota, Mazda, Mitsubishi və ya BYD; trade-in maşınlar yüklənmir. Eyni VIN yenidən yüklənəndə məlumatlar yenilənir.')}</p>
+          {sum?.fx && <p>{sum.fx.currency === 'USD' ? <b>{t('Fayldakı qiymətlər dollarla qəbul edilir və yükləmə anında 1 USD = {r} AZN kursu ilə manata çevrilir.', { r: sum.fx.rate })}</b> : <b>{t('Fayldakı qiymətlər manatla qəbul edilir.')}</b>}{me.role === 'SUPER_ADMIN' && <>{' '}{t('Valyuta və kurs "Parametrlər" bölməsindədir.')}</>}</p>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <select className="sel" value={mode} onChange={(e) => setMode(e.target.value)} aria-label={t('Yükləmə növü')}>
               <option value="DAILY">{t('Gündəlik: əlavə et və yenilə')}</option>
@@ -474,7 +475,7 @@ function Stock({ me }: { me: AdminMe }) {
           </div>
           <div><button className="btn sm ghost" onClick={() => setHistoryOpen(true)}>{t('Yükləmə tarixçəsi və geri qaytarma')}</button></div>
           {result && <div className="banner">
-            <b>{result.added}{' '}{t('yeni,')}{' '}{result.updated}{' '}{t('yenilənən')}{result.removed ? t(', {n} stokdan çıxarılan', { n: result.removed }) : ''}.</b>
+            <b>{result.added}{' '}{t('yeni,')}{' '}{result.updated}{' '}{t('yenilənən')}{result.removed ? t(', {n} stokdan çıxarılan', { n: result.removed }) : ''}.</b>{result.fx?.currency === 'USD' && <>{' '}{t('Kurs: 1 USD = {r} AZN.', { r: result.fx.rate })}</>}
             {result.errors.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{result.errors.slice(0, 20).map((x, i) => <li key={i}>{t('Sətir')}{' '}{x.row}: {x.message}{x.warning ? '' : t(' (yüklənmədi)')}</li>)}{result.errors.length > 20 && <li>{t('və daha')}{' '}{result.errors.length - 20}{' '}{t('sətir…')}</li>}</ul>}
           </div>}
         </div>
@@ -494,7 +495,7 @@ function Stock({ me }: { me: AdminMe }) {
         <div className="scroll"><table className="stack"><thead><tr><th>{t('Maşın')}</th><th>{t('VIN')}</th><th>{t('Stokda')}</th><th>{t('Satış')}</th><th>{t('Promo 1')}</th><th>{t('Promo 2')}</th>{cost && <th>{t('Promo 3')}</th>}<th>{t('Status')}</th><th /></tr></thead>
           <tbody>{list.map((c) => (
             <tr key={c.id}>
-              <td data-l={t('Maşın')}><b>{c.brand} {c.model}</b> · {c.year}<br /><span className="hint">{[c.trim, c.color].filter(Boolean).join(' · ')}</span></td>
+              <td data-l={t('Maşın')}><b>{c.brand} {c.model}</b> · {c.year}{c.condition === 'DAMAGED' && <>{' '}<span className="tag dmg">{t('Zədəli')}</span></>}<br /><span className="hint">{[c.trim, c.color, placeLabel(c.location ?? '')].filter((x) => x && x !== '—').join(' · ')}</span></td>
               <td className="n mono" data-l={t('VIN')}>{c.vin}</td>
               <td className="n" data-l={t('Stokda')}>{c.age}{' '}{t('gün')}<br /><span className="hint">{c.tier ? tierLabel(c.tier) : t('60 gündən az')}</span></td>
               <td className="n" data-l={t('Satış')}>{money(c.price)}</td>
@@ -565,7 +566,7 @@ function PriceRequests({ me, list, onDone }: { me: AdminMe; list: PriceReq[]; on
 // ---------------- Import history ----------------
 interface Batch { id: string; at: string; fileName: string; mode: 'DAILY' | 'FULL'; source: 'EXCEL' | 'API'; createdBy: string; added: number; updated: number; removed: number; errors: number; rolledBackAt: string | null; rolledBackBy: string | null; canRollback: boolean }
 interface Change { vin: string; kind: 'ADDED' | 'UPDATED' | 'REMOVED'; before: Record<string, string | number> | null; after: Record<string, string | number> | null }
-const FIELD: Record<string, string> = { brand: 'Marka', model: 'Model', trim: 'Komplektasiya', year: 'İl', color: 'Rəng', mileageKm: 'Yürüş', arrivalDate: 'Giriş tarixi', price: 'Satış', promo1Price: 'Promo 1', promo2Price: 'Promo 2', promo3Price: 'Promo 3', status: 'Status' };
+const FIELD: Record<string, string> = { brand: 'Marka', model: 'Model', trim: 'Komplektasiya', year: 'İl', color: 'Rəng', mileageKm: 'Yürüş', location: 'Yer', condition: 'Vəziyyət', arrivalDate: 'Giriş tarixi', price: 'Satış', promo1Price: 'Promo 1', promo2Price: 'Promo 2', promo3Price: 'Promo 3', status: 'Status' };
 const fmtVal = (k: string, v: string | number | undefined) => (v === undefined ? '—' : /Price$|^price$/.test(k) ? money(Number(v)) : k === 'status' ? t(STATUS[String(v)]?.[0] ?? String(v)) : String(v));
 
 function ImportHistory({ me, onClose, onRolledBack }: { me: AdminMe; onClose: () => void; onRolledBack: () => void }) {
@@ -821,7 +822,7 @@ function Network({ me }: { me: AdminMe }) {
 // ---------------- Settings (super admin) ----------------
 type SettingVal = { value?: string; set: boolean; source: 'panel' | 'env' | null };
 interface SettingsView { values: Record<string, SettingVal>; redirectUri: string; smsProvider: 'console' | 'softline' }
-type Field = { key: string; label: string; secret?: boolean; placeholder?: string; hint?: string };
+type Field = { key: string; label: string; secret?: boolean; placeholder?: string; hint?: string; options?: [string, string][] };
 
 function SettingsSection({ title, intro, fields, data, onSaved, children }: { title: string; intro: ReactNode; fields: Field[]; data: SettingsView; onSaved: (v: SettingsView) => void; children?: ReactNode }) {
   const toast = useToast();
@@ -852,8 +853,8 @@ function SettingsSection({ title, intro, fields, data, onSaved, children }: { ti
             <label key={x.key}>
               <span>{t(x.label)}{v?.source === 'env' && <small className="hint">{' '}{t('· server faylından')}</small>}</span>
               <div className="row">
-                <input className="sel mono" name={x.key} data-secret={x.secret ? '' : undefined} type={x.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false}
-                  defaultValue={x.secret ? '' : v?.value ?? ''} placeholder={x.secret ? (v?.set ? t('•••••••• saxlanılıb (dəyişmək üçün yenisini yazın)') : t('Daxil edilməyib')) : x.placeholder} />
+                {x.options ? <select className="sel" name={x.key} defaultValue={v?.value ?? ''}>{x.options.map(([val, lbl]) => <option key={val} value={val}>{t(lbl)}</option>)}</select> : <input className="sel mono" name={x.key} data-secret={x.secret ? '' : undefined} type={x.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false}
+                  defaultValue={x.secret ? '' : v?.value ?? ''} placeholder={x.secret ? (v?.set ? t('•••••••• saxlanılıb (dəyişmək üçün yenisini yazın)') : t('Daxil edilməyib')) : x.placeholder} />}
                 {v?.source === 'panel' && <button type="button" className="btn sm ghost" onClick={() => clear(x)}>{t('Sil')}</button>}
               </div>
               {x.hint && <small className="hint">{t(x.hint)}</small>}
@@ -933,6 +934,16 @@ function Settings({ goNetwork }: { goNetwork: () => void }) {
           <TestButton label={t('Test bildirişi göndər')} run={() => api.post('/admin/settings/test-teams')} />
         </SettingsSection>
 
+        <SettingsSection title={t('Valyuta və kurs')} data={data} onSaved={setData}
+          intro="Stok faylındakı qiymətlərin valyutası. Dollar seçiləndə qiymətlər yükləmə anında aşağıdakı kursla manata çevrilir; dilerlər və hesabatlar manatla görür. Avtomatik rejimdə kurs hər səhər 09:05-də Mərkəzi Bankdan götürülür."
+          fields={[
+            { key: 'stock.currency', label: t('Fayldakı qiymətlərin valyutası'), options: [['USD', 'Dollar (USD)'], ['AZN', 'Manat (AZN)']] },
+            { key: 'fx.usdAzn', label: t('1 USD neçə AZN'), placeholder: '1.7', hint: t('Əl ilə yazsanız, avtomatik rejimi söndürün, yoxsa səhər Mərkəzi Bankın kursu ilə əvəz olunacaq.') },
+            { key: 'fx.auto', label: t('Kursu hər gün Mərkəzi Bankdan götür'), options: [['on', 'Bəli'], ['off', 'Xeyr, əl ilə yazıram']] },
+          ]}>
+          <TestButton label={t('Kursu indi Mərkəzi Bankdan götür')} run={async () => { const r = await api.post<{ ok: boolean; rate?: string; error?: string; view: SettingsView }>('/admin/settings/refresh-fx'); setData(r.view); return r.ok ? { ok: true, note: t('1 USD = {r} AZN', { r: r.rate ?? '' }) } : { ok: false, error: r.error }; }} />
+        </SettingsSection>
+
         <section className="rule setting">
           <div className="hd" style={{ margin: 0 }}><h3 style={{ fontSize: 18 }}>{t('Ofis IP ünvanları')}</h3></div>
           <p className="hint">{t('Admin paneli yalnız icazəli şəbəkələrdən açılır. Ofislərin xarici IP ünvanlarını "IP ağ siyahısı" bölməsində əlavə edin.')}</p>
@@ -1004,7 +1015,7 @@ function Integration() {
       <div className="rule" style={{ marginTop: 20, display: 'grid', gap: 8 }}>
         <h3 style={{ fontSize: 18 }}>{t('1C proqramçısı üçün')}</h3>
         <p><b>{t('POST')}</b> <span className="mono">{base}{t('/stock')}</span> · <b>{t('GET')}</b> <span className="mono">{base}{t('/ping')}</span>{' '}{t('(açarı yoxlamaq üçün)')}</p>
-        <p>{t('Sahələr:')}{' '}<span className="mono">{t('vin, brand, model, trim, year, color, mileageKm, arrivalDate')}</span>{' '}{t('(YYYY-MM-DD) və ya')}{' '}<span className="mono">{t('daysInStock')}</span>, <span className="mono">{t('price, promo1Price, promo3Price')}</span>{t('. Promo 2 avtomatik hesablanır. Bir sorğuda 5000 sətirə qədər.')}{' '}<span className="mono">{t('mode')}</span>{t(': DAILY (əlavə et və yenilə) və ya FULL.')}</p>
+        <p>{t('Sahələr:')}{' '}<span className="mono">{t('vin, brand, model, trim, year, color, mileageKm, arrivalDate')}</span>{' '}{t('(YYYY-MM-DD) və ya')}{' '}<span className="mono">{t('daysInStock')}</span>, <span className="mono">{t('promo1Price, promo3Price')}</span>{t('; istəyə bağlı')}{' '}<span className="mono">{t('price, promo2Price, location, status')}</span>{t('. Qiymətlər "Parametrlər"dəki valyutada göndərilir (dollar olsa, kursla manata çevrilir). Bir sorğuda 5000 sətirə qədər.')}{' '}<span className="mono">{t('mode')}</span>{t(': DAILY (əlavə et və yenilə) və ya FULL.')}</p>
         <p>{t('Cavab:')}{' '}<span className="mono">{t('{ added, updated, removed, unchanged, errors: [{ row, message }] }')}</span>{t('. Xətalı sətirlər yüklənmir, qalanları yüklənir.')}</p>
         <pre className="mono" style={{ background: 'var(--panel)', padding: 12, borderRadius: 8, overflow: 'auto', fontSize: 12, margin: 0 }}>{example}</pre>
       </div>

@@ -1,7 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brand, CarPhoto, LockIcon, Modal, SnowIcon, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
-import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
+import { api, ApiError, d, dt, left, money, periodLabel, placeLabel } from '../lib/api';
 import { Catalog, Filters, LockedCar, OpenCar, SavedSearch, TierBlock, tierLabel, unlockText } from '../lib/types';
 import { LangSwitch, t, useLang } from '../lib/i18n';
 import { activeCount, applyFilters } from '../lib/filters';
@@ -284,10 +284,11 @@ function Card({ c, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: Ope
       <CarPhoto c={c} />
       <h3>{c.model}</h3>
       {c.trim && <div className="trim">{c.trim}</div>}
-      <div className="meta">{t(c.color)} · {c.mileageKm} km · VIN …{c.vinTail}</div>
+      <div className="meta">{[placeLabel(c.location ?? ''), c.color === '—' ? '' : t(c.color), c.mileageKm ? `${c.mileageKm} km` : '', `VIN …${c.vinTail}`].filter(Boolean).join(' · ')}</div>
       <div className="slot">
         {c.status === 'RESERVED_BY_ME' && c.reservationExpiresAt && <span className="tag res">{t('Rezervinizdə · {l} qalıb', { l: left(c.reservationExpiresAt) })}</span>}
         {c.status === 'RESERVED' && <span className="tag">{t('Başqa diler tərəfindən rezerv olunub')}{c.queue?.length ? t(' · növbədə {n}', { n: c.queue.length }) : ''}</span>}
+        {c.condition === 'DAMAGED' && <span className="tag dmg">{t('Zədəli')}</span>}
         {c.isNew && <span className="tag new">{t('Yeni')}</span>}
         {c.priceDroppedSinceVisit ? <span className="tag res">{t('Qiymət düşdü')}</span> : c.status === 'AVAILABLE' && c.previousPromo2Price && <span className="tag res">{t('Endirim')}</span>}
       </div>
@@ -310,7 +311,7 @@ function Card({ c, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: Ope
 
 function Compare({ cars, onClose }: { cars: OpenCar[]; onClose: () => void }) {
   const rows: [string, (c: OpenCar) => ReactNode][] = [
-    [t('Komplektasiya'), (c) => c.trim || '—'], [t('İl'), (c) => c.year], [t('Rəng'), (c) => t(c.color)], [t('Yürüş'), (c) => `${c.mileageKm} km`],
+    [t('Komplektasiya'), (c) => c.trim || '—'], [t('İl'), (c) => c.year], [t('Rəng'), (c) => t(c.color)], [t('Yer'), (c) => placeLabel(c.location ?? '') || '—'], [t('Vəziyyət'), (c) => (c.condition === 'DAMAGED' ? t('Zədəli') : '—')], [t('Yürüş'), (c) => `${c.mileageKm} km`],
     [t('Stokda'), (c) => t('{n} gün', { n: c.age })], [t('Satış qiyməti'), (c) => money(c.price)], ['Promo 1', (c) => money(c.promo1Price)],
     [t('Promo 2 · diler qiyməti'), (c) => <b>{money(c.promo2Price)}</b>], [t('Endirim'), (c) => (c.previousPromo2Price ? `−${money(c.previousPromo2Price - c.promo2Price)}` : '—')],
     [t('Status'), (c) => (c.status === 'AVAILABLE' ? t('Açıq') : c.status === 'RESERVED_BY_ME' ? t('Sizin rezervinizdə') : t('Rezervdə'))],

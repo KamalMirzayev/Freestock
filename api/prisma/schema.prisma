@@ -127,12 +127,16 @@ model Car {
   year        Int
   color       String
   mileageKm   Int       @default(0)
+  /** Where the car is, as given in the stock file (e.g. "Baku", "Tbilisi", "GIT Alat"). */
+  location    String    @default("")
+  /** "DAMAGED" when the stock file marks the car as damaged; shown to dealers. */
+  condition   String    @default("")
   arrivalDate DateTime  @db.Date
-  /** Satış qiyməti: standard showroom price. */
+  /** Satış qiyməti: standard showroom price (Promo 1 when the stock file has no sale price). */
   price       Decimal   @db.Decimal(12, 2)
   /** Promo 1: maximum discount price for a retail customer. */
   promo1Price Decimal   @default(0) @db.Decimal(12, 2)
-  /** Promo 2: Promo 1 minus 1% (computed). The price offered to dealers. */
+  /** Promo 2: the price offered to dealers. From the stock file, or Promo 1 minus 1% when absent. */
   promo2Price Decimal   @default(0) @db.Decimal(12, 2)
   /** Promo 3: cost + landed cost. Confidential: never sent to dealers; admins need COST_VIEW. */
   promo3Price Decimal   @default(0) @db.Decimal(12, 2)

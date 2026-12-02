@@ -37,3 +37,9 @@
 - Gizli açarlar bazada şifrəli (AES-256-GCM) saxlanır, paneldə yalnız "saxlanılıb" görünür. Audit jurnalına hansı sahənin dəyişdiyi yazılır, dəyər yazılmır. Hər bölmədə test düyməsi var.
 - Ofis IP-ləri **IP ağ siyahısı** bölməsindədir.
 - İlk giriş: super admin yoxdursa, server birdəfəlik quraşdırma linki verir (24 saat). Link ilk super admini yaradır və onun IP-sini ağ siyahıya əlavə edir. Giriş itərsə, serverdə yeni link yaradılır.
+
+## Stok faylı dollarla (2026-12-02)
+- Fayldakı qiymətlər USD-dir. Yükləmə anında "Parametrlər → Valyuta və kurs"dakı kursla (başlanğıc 1.7) manata çevrilir və bazada manatla saxlanılır. Kurs hər səhər 09:05-də Mərkəzi Bankdan (cbar.az) götürülür; əl ilə rejim də var. Kurs dəyişəndə köhnə maşınların qiyməti növbəti yükləmədə yenilənir.
+- Satış qiyməti sütunu yoxdursa Promo 1 götürülür; Promo 2 fayldan oxunur (yoxdursa Promo 1 − 1%).
+- Location sütunu maşının yeri kimi diler və adminə göstərilir (GIT → "Yoldadır").
+- Status = Damaged olan maşınlar yüklənir və "Zədəli" nişanı ilə göstərilir. Trade-in maşınlar yüklənmir.

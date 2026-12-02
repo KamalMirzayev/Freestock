@@ -10,6 +10,7 @@ import { NotifyService, mailHtml } from '../notify/notify.service';
 import { SmsService, toSoftlineMsisdn } from '../sms/sms.service';
 import { SETTING_KEYS, SettingKey, SettingsService } from './settings.service';
 import { SetupService } from './setup.service';
+import { FxService } from './fx.service';
 
 const superOnly = (s: LoadedSession) => {
   if (s.admin!.role !== 'SUPER_ADMIN') throw new ForbiddenException('Parametrləri yalnız super admin idarə edir');
@@ -27,7 +28,7 @@ const Patch_ = z.object(Object.fromEntries(SETTING_KEYS.map((k) => [k, z.string(
 @Controller('admin/settings')
 @UseGuards(InternalNetworkGuard, AdminGuard)
 export class SettingsController {
-  constructor(private readonly settings: SettingsService, private readonly sms: SmsService, private readonly notify: NotifyService) {}
+  constructor(private readonly settings: SettingsService, private readonly sms: SmsService, private readonly notify: NotifyService, private readonly fx: FxService) {}
 
   @Get()
   view(@CurrentSession() s: LoadedSession) {
@@ -78,6 +79,16 @@ export class SettingsController {
       await this.notify.sendMail([admin.email], 'Free Stock: test e-poçtu', mailHtml('Test e-poçtu', '<p>E-poçt parametrləri düzgün işləyir.</p>'));
       return { ok: true, to: admin.email };
     } catch (e) { return { ok: false, error: reason(e) }; }
+  }
+
+  /** Takes today's USD rate from the Central Bank now. */
+  @Post('refresh-fx')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async refreshFx(@CurrentSession() s: LoadedSession) {
+    superOnly(s);
+    const r = await this.fx.refresh();
+    return { ...r, view: await this.settings.view() };
   }
 
   @Post('test-teams')
