@@ -92,7 +92,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
   }
 
   /** Downloads, removes the background (if the service is configured) and composes a uniform 16:10 card image. */
-  async render(url: string): Promise<Uint8Array<ArrayBuffer>> {
+  async render(url: string, allowPlain = true): Promise<Uint8Array<ArrayBuffer>> {
     // Only download from Wikimedia's image hosts (originals and thumbnails), whatever the search response says.
     const u = new URL(url);
     if (u.protocol !== 'https:' || !['upload.wikimedia.org', 'thumb.wikimedia.org'].includes(u.hostname)) throw new Error('unexpected image host');
@@ -101,7 +101,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
     const len = Number(res.headers.get('content-length') ?? 0);
     if (len > 15 * 1024 * 1024) throw new Error('too large');
     const src = Buffer.from(await res.arrayBuffer());
-    return composeCardImage(src, config.IMGPROC_URL);
+    return composeCardImage(src, config.IMGPROC_URL, allowPlain);
   }
 
   /** Finds and stores a photo for one model-year. Returns true when one was stored. Never replaces an admin upload. */
@@ -115,9 +115,11 @@ export class PhotoAutoService implements OnApplicationBootstrap {
     let list: Awaited<ReturnType<PhotoAutoService['candidates']>>;
     try { list = await this.candidates(brand, model, year, exclude); }
     catch (e) { throw new ServiceUnavailableException(`Şəkil axtarışı əlçatan deyil: ${(e as Error).message}`); }
-    for (const c of list.slice(0, 6)) {
+    // First pass: only clean cut-outs (uniform white cards). Second pass: the best photo as it is.
+    const tries = [...list.slice(0, 6).map((c) => ({ c, plain: false })), ...list.slice(0, 1).map((c) => ({ c, plain: true }))];
+    for (const { c, plain } of tries) {
       try {
-        const data = await this.render(c.url);
+        const data = await this.render(c.url, plain);
         const credit = `${c.artist}, ${c.licence}`.slice(0, 160);
         const fields = { data, bytes: data.length, source: 'AUTO', credit, sourceUrl: c.page, rejected: exclude, updatedBy: opts.by ?? 'Avtomatik' };
         await this.db.modelPhoto.upsert({
@@ -199,7 +201,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
  * Card image: background removed (via rembg when available), trimmed to the car, centred on a
  * light uniform background with a soft shadow, 1280x800 WebP.
  */
-export async function composeCardImage(src: Buffer, imgprocUrl?: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function composeCardImage(src: Buffer, imgprocUrl?: string, allowPlain = true): Promise<Uint8Array<ArrayBuffer>> {
   const W = 1280, H = 800;
   const base = await sharp(src, { limitInputPixels: 60_000_000 }).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   let cut: Buffer | null = null;
@@ -215,13 +217,13 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string): Promis
   }
   if (cut) cut = await keepLargestSubject(cut);
   // A car cut off by the photo's own frame looks broken on a card: let the caller try the next photo.
-  if (cut && (await touchesFrame(cut))) throw new Error('car is cut off by the photo frame');
+  if (cut && (await touchesFrame(cut))) { if (!allowPlain) throw new Error('car is cut off by the photo frame'); cut = null; }
   // A clean car cut-out is wide and low. A tall one means something (a sign, a person, a roof box) was kept
   // with the car: the original photo then looks better than a messy cut-out.
   if (cut) {
     const t = await sharp(cut).trim({ threshold: 10 }).toBuffer({ resolveWithObject: true });
     const ratio = t.info.width / t.info.height;
-    if (ratio < 1.45 || ratio > 3.4) cut = null;
+    if (ratio < 1.4 || ratio > 3.4) { if (!allowPlain) throw new Error('messy cut-out'); cut = null; }
   }
   if (cut) {
     const car = await sharp(cut).trim({ threshold: 10 }).resize({ width: Math.round(W * 0.96), height: Math.round(H * 0.88), fit: 'inside' }).png().toBuffer();
@@ -234,7 +236,11 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string): Promis
       .webp({ quality: 86 }).toBuffer();
       return new Uint8Array(out);
   }
-  const out = await sharp(base).resize({ width: W, height: H, fit: 'cover', position: 'attention' }).webp({ quality: 84 }).toBuffer();
+  if (imgprocUrl && !allowPlain) throw new Error('background could not be removed');
+  // The whole photo, never cropped: fitted inside the card over a blurred copy of itself.
+  const bg = await sharp(base).resize({ width: W, height: H, fit: 'cover' }).blur(30).modulate({ brightness: 1.05 }).toBuffer();
+  const fg = await sharp(base).resize({ width: W, height: H, fit: 'inside' }).toBuffer({ resolveWithObject: true });
+  const out = await sharp(bg).composite([{ input: fg.data, left: Math.round((W - fg.info.width) / 2), top: Math.round((H - fg.info.height) / 2) }]).webp({ quality: 86 }).toBuffer();
   return new Uint8Array(out);
 }
 
