@@ -70,6 +70,10 @@ const PATTERNS: [RegExp, string, string][] = [
 
 // [ru, en] keyed by the Azerbaijani text.
 const D: Record<string, [string, string]> = {
+  "Səhifələr": ["Страницы", "Pages"],
+  "Əvvəlki": ["Назад", "Previous"],
+  "Növbəti": ["Далее", "Next"],
+  "{a}–{b}, cəmi {n}": ["{a}–{b} из {n}", "{a}–{b} of {n}"],
   "Bakı": ["Баку", "Baku"],
   "Tbilisi": ["Тбилиси", "Tbilisi"],
   "Türkiyə": ["Турция", "Türkiye"],

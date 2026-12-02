@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Brand, Modal, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
+import { Brand, Modal, Paged, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel, placeLabel } from '../lib/api';
 import { AdminMe, Permission, PERMISSIONS, tierLabel, TierId, unlockText } from '../lib/types';
 import { LangSwitch, t, tServer, useLang } from '../lib/i18n';
@@ -496,8 +496,8 @@ function Stock({ me }: { me: AdminMe }) {
         <select className="sel" value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t('Status')}><option value="">{t('Aktiv stok')}</option><option value="AVAILABLE">{t('Açıq')}</option><option value="RESERVED">{t('Rezerv')}</option><option value="SOLD">{t('Satılıb')}</option><option value="REMOVED">{t('Stokdan çıxıb')}</option></select>
       </div>
       {!list ? <Spinner /> : !list.length ? <div className="empty">{t('Nəticə yoxdur')}</div> : (
-        <div className="scroll"><table className="stack"><thead><tr><th>{t('Maşın')}</th><th>{t('VIN')}</th><th>{t('Stokda')}</th><th>{t('Satış')}</th><th>{t('Promo 1')}</th><th>{t('Promo 2')}</th>{cost && <th>{t('Promo 3')}</th>}<th>{t('Status')}</th><th /></tr></thead>
-          <tbody>{list.map((c) => (
+        <Paged items={list} size={50} resetKey={`${q}|${tier}|${status}`}>{(rows) => <div className="scroll"><table className="stack"><thead><tr><th>{t('Maşın')}</th><th>{t('VIN')}</th><th>{t('Stokda')}</th><th>{t('Satış')}</th><th>{t('Promo 1')}</th><th>{t('Promo 2')}</th>{cost && <th>{t('Promo 3')}</th>}<th>{t('Status')}</th><th /></tr></thead>
+          <tbody>{rows.map((c) => (
             <tr key={c.id}>
               <td data-l={t('Maşın')}><b>{c.brand} {c.model}</b> · {c.year}{c.condition === 'DAMAGED' && <>{' '}<span className="tag dmg">{t('Zədəli')}</span></>}<br /><span className="hint">{[c.trim, c.color, placeLabel(c.location ?? '')].filter((x) => x && x !== '—').join(' · ')}</span></td>
               <td className="n mono" data-l={t('VIN')}>{c.vin}</td>
@@ -509,7 +509,7 @@ function Stock({ me }: { me: AdminMe }) {
               <td data-l={t('Status')}><span className={STATUS[c.status][1]}>{t(STATUS[c.status][0])}{c.dealer ? ` · ${c.dealer}` : ''}</span>{c.pendingPrice && <><br /><span className="tag res">{t('Qiymət təsdiq gözləyir')}</span></>}</td>
               <td data-l="">{can(me, 'STOCK_IMPORT') && c.status !== 'SOLD' && <button className="btn sm ghost" onClick={() => setPrice(c)}>{t('Qiymət')}</button>}</td>
             </tr>
-          ))}</tbody></table></div>
+          ))}</tbody></table></div>}</Paged>
       )}
       <Modal open={!!price} onClose={() => setPrice(null)}>
         {price && <form onSubmit={async (e) => {

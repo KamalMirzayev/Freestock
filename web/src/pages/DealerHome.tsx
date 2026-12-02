@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Brand, CarPhoto, LockIcon, Modal, SnowIcon, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
+import { Brand, CarPhoto, LockIcon, Modal, Paged, SnowIcon, Spinner, ThemeSwitch, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel, placeLabel } from '../lib/api';
 import { Catalog, Filters, LockedCar, OpenCar, SavedSearch, TierBlock, tierLabel, unlockText } from '../lib/types';
 import { LangSwitch, t, useLang } from '../lib/i18n';
@@ -212,7 +212,7 @@ export default function DealerHome({ voen }: { voen: string }) {
               <span>{t('{n} maşın', { n: tb.cars.length })}{!tb.open && t(' · donmuş, açmaq üçün: {x}', { x: unlockText(tb.unlock).toLowerCase() })}</span>
             </div>
             {tb.cars.length ? (
-              <div className="grid">{tb.cars.map((c, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} /> : <Card key={c.id} c={c} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>
+              <Paged items={tb.cars} size={24} resetKey={JSON.stringify(f)}>{(cars) => <div className="grid">{cars.map((c, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} /> : <Card key={c.id} c={c} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
             ) : <div className="empty">{Object.keys(f).length ? t('Bu bölmədə filtrə uyğun maşın yoxdur') : t('Bu bölmədə uyğun maşın yoxdur')}</div>}
           </section>
         ))}

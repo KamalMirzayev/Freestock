@@ -262,3 +262,5 @@ td.up b{color:var(--ok)} td.down b{color:var(--accInk)}
 .acorner{display:flex;gap:8px;align-items:center;justify-content:flex-end}
 .tag.dmg{background:color-mix(in srgb,#d9483b 16%,transparent);color:#c0392b}
 :root[data-theme="dark"] .tag.dmg{color:#ff8a7a}
+.pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:16px 0 8px}
+.pager .hint{margin-left:6px}

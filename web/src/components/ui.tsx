@@ -84,3 +84,32 @@ export function ThemeSwitch({ dayLabel = 'Gündüz rejimi', nightLabel = 'Gecə 
     </button>
   );
 }
+
+/** Splits a long list into pages; goes back to page 1 when `resetKey` changes (filters, search). */
+export function Paged<T>({ items, size, resetKey, children }: { items: T[]; size: number; resetKey?: unknown; children: (page: T[]) => ReactNode }) {
+  const [page, setPage] = useState(0);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => setPage(0), [resetKey]);
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const p = Math.min(page, pages - 1);
+  const go = (n: number) => { setPage(n); top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const nums: (number | null)[] = [];
+  for (let i = 0; i < pages; i++) {
+    if (i === 0 || i === pages - 1 || Math.abs(i - p) <= 1) nums.push(i);
+    else if (nums[nums.length - 1] !== null) nums.push(null);
+  }
+  return (
+    <>
+      <div ref={top} style={{ scrollMarginTop: 80 }} />
+      {children(items.slice(p * size, p * size + size))}
+      {pages > 1 && (
+        <nav className="pager" aria-label={t('Səhifələr')}>
+          <button className="btn sm ghost" disabled={p === 0} onClick={() => go(p - 1)}>‹ {t('Əvvəlki')}</button>
+          {nums.map((n, i) => n === null ? <span key={`g${i}`} className="hint">…</span> : <button key={n} className={`btn sm ${n === p ? '' : 'ghost'}`} aria-current={n === p ? 'page' : undefined} onClick={() => go(n)}>{n + 1}</button>)}
+          <button className="btn sm ghost" disabled={p === pages - 1} onClick={() => go(p + 1)}>{t('Növbəti')} ›</button>
+          <span className="hint">{t('{a}–{b}, cəmi {n}', { a: p * size + 1, b: Math.min(items.length, (p + 1) * size), n: items.length })}</span>
+        </nav>
+      )}
+    </>
+  );
+}
