@@ -35,7 +35,7 @@ export default function AdminLogin() {
         <p className="hint" style={{ fontSize: 15 }}>Group Motors korporativ Microsoft 365 hesabınızla daxil olun.</p>
         {err && <div className="err" role="alert">{err}</div>}
         {cfg?.microsoft && <a className="btn" href="/api/admin/auth/login" style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}>Microsoft 365 ilə daxil ol</a>}
-        {cfg && !cfg.microsoft && !cfg.devLogin && <p className="hint">Microsoft 365 girişi hələ konfiqurasiya olunmayıb.</p>}
+        {cfg && !cfg.microsoft && !cfg.devLogin && <p className="hint">Microsoft 365 girişi hələ qurulmayıb. Super admin serverdəki quraşdırma linki ilə daxil olub bunu "Parametrlər" bölməsində tamamlamalıdır.</p>}
         {cfg?.devLogin && (
           <form onSubmit={dev} style={{ display: 'grid', gap: 10 }}>
             <div className="demo">Test rejimi: yalnız lokal mühitdə görünür.</div>

@@ -1,5 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { config } from '../common/config';
+import { SettingsService, SmsSettings } from '../settings/settings.service';
 
 /** Soft-line (gw.soft-line.az) result codes. */
 const SOFTLINE_ERRORS: Record<string, string> = {
@@ -30,11 +31,13 @@ export function parseSoftlineResponse(body: string): { ok: boolean; code: string
 
 /**
  * SMS gateway. Production uses the Soft-line XML API over HTTPS, so credentials never appear in a URL.
- * Credentials come only from environment variables (SMS_USERNAME, SMS_API_KEY, SMS_SENDER).
+ * Credentials are managed by super admins in the panel (Parametrlər), with .env as a fallback.
  */
 @Injectable()
 export class SmsService {
   private readonly log = new Logger('SMS');
+
+  constructor(private readonly settings: SettingsService) {}
 
   async send(phone: string, text: string): Promise<void> {
     const to = toSoftlineMsisdn(phone);
@@ -42,20 +45,32 @@ export class SmsService {
       this.log.warn(`[DEV SMS, not sent] to ${to}: ${text}`); // refused in production by config validation
       return;
     }
+    const creds = await this.settings.sms();
+    if (!creds) {
+      this.log.error('SMS is not configured: enter the Soft-line credentials in the admin panel (Parametrlər)');
+      throw new ServiceUnavailableException('SMS xidməti hələ qurulmayıb. Group Motors ilə əlaqə saxlayın.');
+    }
+    try {
+      await this.deliver(creds, to, text);
+    } catch (e) {
+      this.log.error(`SMS to ${to.slice(0, 2)}*******${to.slice(-2)} failed: ${(e as Error).message}`);
+      throw new ServiceUnavailableException('SMS göndərilə bilmədi, bir az sonra yenidən cəhd edin');
+    }
+  }
+
+  /** Sends through Soft-line with the given credentials; throws the provider's reason (the panel's test shows it). */
+  async deliver(creds: SmsSettings, to: string, text: string): Promise<void> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10_000);
     try {
       const res = await fetch(config.SMS_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/xml; charset=utf-8' },
-        body: buildSoftlineXml(config.SMS_USERNAME!, config.SMS_API_KEY!, config.SMS_SENDER!, to, text),
+        body: buildSoftlineXml(creds.username, creds.apiKey, creds.sender, to, text),
         signal: ctrl.signal,
       });
       const result = parseSoftlineResponse(await res.text());
       if (!res.ok || !result.ok) throw new Error(`code ${result.code}: ${result.text}`);
-    } catch (e) {
-      this.log.error(`SMS to ${to.slice(0, 2)}*******${to.slice(-2)} failed: ${(e as Error).message}`);
-      throw new ServiceUnavailableException('SMS göndərilə bilmədi, bir az sonra yenidən cəhd edin');
     } finally {
       clearTimeout(timer);
     }

@@ -6,6 +6,7 @@ import { api } from './lib/api';
 import { AdminMe } from './lib/types';
 import Admin from './pages/Admin';
 import AdminLogin from './pages/AdminLogin';
+import AdminSetup from './pages/AdminSetup';
 import DealerAuth from './pages/DealerAuth';
 import DealerHome from './pages/DealerHome';
 import Offer from './pages/Offer';
@@ -42,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/login" element={<DealerAuth />} />
           <Route path="/offer/:carId" element={<Offer />} />
           <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/admin/setup" element={<AdminSetup />} />
           <Route path="/admin" element={<AdminGate />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -22,7 +22,10 @@ openssl rand -base64 24   # POSTGRES_PASSWORD üçün
 nano .env
 ```
 
-`.env` heç vaxt Git-ə düşmür. SMS üçün Free Stock-a ayrılmış Soft-line istifadəçisi yazılır.
+`.env` heç vaxt Git-ə düşmür. Orada yalnız `APP_SECRET`, `POSTGRES_PASSWORD`, `PUBLIC_URL` lazımdır.
+SMS, Microsoft 365, e-poçt və Teams admin panelində **Parametrlər** bölməsindən (yalnız super admin) idarə olunur.
+Gizli açarlar bazada `APP_SECRET`-dən törədilən açarla AES-256-GCM ilə şifrələnir; `APP_SECRET` dəyişsə, onları paneldə yenidən yazmaq lazımdır.
+`.env`-dəki `SMS_*`, `ENTRA_*`, `MAIL_SENDER`, `TEAMS_WEBHOOK_URL` yalnız ehtiyat kimi oxunur, paneldəki dəyər üstündür.
 
 ## 3. Microsoft 365 (Entra ID) tətbiqi
 
@@ -31,7 +34,7 @@ Entra admin center → App registrations → New registration:
 - Name: `Group Motors Free Stock`, Single tenant.
 - Redirect URI (Web): `https://diler.groupmotors.az/api/admin/auth/callback`
 - Certificates & secrets → New client secret.
-- `.env`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`.
+- Tenant ID, Client ID və secret-i paneldə **Parametrlər → Microsoft 365 girişi** bölməsinə yazın, "Bağlantını yoxla" düyməsi ilə yoxlayın. Redirect URI orada da göstərilir.
 
 Yalnız paneldə əlavə edilmiş e-poçtlar daxil ola bilir.
 
@@ -40,10 +43,10 @@ Yalnız paneldə əlavə edilmiş e-poçtlar daxil ola bilir.
 Yeni rezerv, uzatma sorğusu və səhər 09:00 stok xülasəsi üçün:
 
 - Eyni tətbiqdə API permissions → Microsoft Graph → Application → `Mail.Send`, "Grant admin consent".
-- Göndərən poçt qutusu, məs. `freestock@groupmotors.az`: `.env` → `MAIL_SENDER`.
+- Göndərən poçt qutusu, məs. `freestock@groupmotors.az`: **Parametrlər → E-poçt bildirişləri**.
 - Tətbiqin yalnız bu poçt qutusundan göndərməsi üçün Exchange Online-da məhdudlaşdırın:
   `New-ApplicationAccessPolicy -AppId <CLIENT_ID> -PolicyScopeGroupId freestock@groupmotors.az -AccessRight RestrictAccess`
-- Teams: kanalda Workflows → "Post to a channel when a webhook request is received", URL-i `.env` → `TEAMS_WEBHOOK_URL`.
+- Teams: kanalda Workflows → "Post to a channel when a webhook request is received", URL-i **Parametrlər → Teams bildirişləri** bölməsinə yazın.
 
 ## 3a. 1C / ERP inteqrasiyası
 
@@ -68,15 +71,26 @@ Yeniləmə (cron, ayda bir): `certbot renew --webroot -w /opt/freestock/certbot 
 
 ```bash
 docker compose up -d --build
-docker compose exec -e SEED_ADMIN_EMAIL=ad.soyad@groupmotors.az -e SEED_ADMIN_NAME="Ad Soyad" api node dist-seed/seed.js
+docker compose logs api | grep "setup link"
 curl -s https://diler.groupmotors.az/api/health
 ```
 
-Seed yalnız ilk super admini yaradır. Qalan istifadəçilər paneldən əlavə edilir.
+Hələ super admin yoxdursa, API loqa birdəfəlik **quraşdırma linki** yazır (24 saat etibarlıdır, bazada yalnız HMAC-ı saxlanır).
+Linki ofisdən açın: ad və korporativ e-poçt yazırsınız, super admin yaranır, hazırkı xarici IP ünvanınız admin ağ siyahısına əlavə olunur və panelə daxil olursunuz.
+Sonra **Parametrlər** bölməsində SMS, Microsoft 365, e-poçt və Teams-i qurun; ofis IP-lərini **IP ağ siyahısı** bölməsinə əlavə edin.
+Link daxili ünvan (`10.x`, `172.16–31.x`, `192.168.x`) görürsə işləmir, çünki bu, real IP-nin itdiyini göstərir (6-cı bəndə baxın).
+
+Girişi itirsəniz (məs. Microsoft 365 hələ qurulmayıb və sessiya bitib), serverdə yeni link yaradın:
+
+```bash
+docker compose exec api node dist/cli/setup-token.js
+```
+
+Yeni link köhnəsini etibarsız edir. Seed (`dist-seed/seed.js`) da ilk super admini yaratmaq üçün hələ də işləyir.
 
 ## 6. Admin şəbəkə məhdudiyyəti: mütləq yoxlayın
 
-Admin paneli `ADMIN_BOOTSTRAP_CIDRS` və paneldəki IP ağ siyahısından açılır. Quraşdırmadan sonra:
+Admin paneli paneldəki IP ağ siyahısından və (istəyə görə) `.env`-dəki `ADMIN_BOOTSTRAP_CIDRS`-dan açılır. Quraşdırmadan sonra:
 
 1. Ofisdən `/admin` açın, **IP ağ siyahısı** tabında "Sizin hazırkı IP" düzgün görünməlidir.
 2. Mobil internetdən `/admin` açın: "Giriş məhdudlaşdırılıb" görünməlidir.

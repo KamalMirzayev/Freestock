@@ -1,7 +1,7 @@
 import { Permission } from '@prisma/client';
 import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ConfidentialClientApplication, CryptoProvider } from '@azure/msal-node';
+import { CryptoProvider } from '@azure/msal-node';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
@@ -9,6 +9,7 @@ import { config, POLICY } from '../common/config';
 import { hmac, safeEqual } from '../common/crypto';
 import { clearCookie, clientIp, COOKIES, parse, Req, setCookie } from '../common/http';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { AdminGuard, CurrentSession, InternalNetworkGuard } from './guards';
 import { LoadedSession, SessionService } from './session.service';
 
@@ -16,34 +17,26 @@ import { LoadedSession, SessionService } from './session.service';
 @Controller('admin/auth')
 @UseGuards(InternalNetworkGuard)
 export class AdminAuthController {
-  private readonly msal = config.ENTRA_CLIENT_ID && config.ENTRA_TENANT_ID && config.ENTRA_CLIENT_SECRET
-    ? new ConfidentialClientApplication({
-        auth: {
-          clientId: config.ENTRA_CLIENT_ID,
-          authority: `https://login.microsoftonline.com/${config.ENTRA_TENANT_ID}`,
-          clientSecret: config.ENTRA_CLIENT_SECRET,
-        },
-      })
-    : null;
   private readonly crypto = new CryptoProvider();
   private readonly redirectUri = `${config.PUBLIC_URL}/api/admin/auth/callback`;
 
-  constructor(private readonly db: PrismaService, private readonly sessions: SessionService, private readonly audit: AuditService) {}
+  constructor(private readonly db: PrismaService, private readonly sessions: SessionService, private readonly audit: AuditService, private readonly settings: SettingsService) {}
 
   @Get('config')
-  cfg() {
-    return { microsoft: !!this.msal, devLogin: config.ADMIN_DEV_LOGIN && config.NODE_ENV !== 'production' };
+  async cfg() {
+    return { microsoft: !!(await this.settings.entra()), devLogin: config.ADMIN_DEV_LOGIN && config.NODE_ENV !== 'production' };
   }
 
   @Get('login')
   async login(@Res() res: Response) {
-    if (!this.msal) throw new NotFoundException('Microsoft 365 girişi konfiqurasiya olunmayıb');
+    const m = await this.settings.msal();
+    if (!m) throw new NotFoundException('Microsoft 365 girişi hələ qurulmayıb (Parametrlər bölməsi)');
     const { verifier, challenge } = await this.crypto.generatePkceCodes();
     const state = this.crypto.createNewGuid();
     const payload = Buffer.from(JSON.stringify({ state, verifier })).toString('base64url');
     // SameSite=Lax: this cookie must survive the top-level redirect back from login.microsoftonline.com.
     setCookie(res, COOKIES.oidc, `${payload}.${hmac(payload)}`, 600, 'lax');
-    const url = await this.msal.getAuthCodeUrl({
+    const url = await m.app.getAuthCodeUrl({
       scopes: ['openid', 'profile', 'email'], redirectUri: this.redirectUri, state,
       codeChallenge: challenge, codeChallengeMethod: 'S256', prompt: 'select_account',
     });
@@ -53,15 +46,16 @@ export class AdminAuthController {
   @Get('callback')
   async callback(@Query('code') code: string, @Query('state') state: string, @Req() req: Request, @Res() res: Response) {
     const fail = (reason: string) => { clearCookie(res, COOKIES.oidc, 'lax'); res.redirect(`/admin/login?error=${encodeURIComponent(reason)}`); };
-    if (!this.msal || !code || !state) return fail('invalid_request');
+    const m = await this.settings.msal();
+    if (!m || !code || !state) return fail('invalid_request');
     const [payload, sig] = String(req.cookies?.[COOKIES.oidc] ?? '').split('.');
     if (!payload || !sig || !safeEqual(hmac(payload), sig)) return fail('invalid_state');
     const saved = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { state: string; verifier: string };
     if (!safeEqual(saved.state, state)) return fail('invalid_state');
     try {
-      const r = await this.msal.acquireTokenByCode({ code, scopes: ['openid', 'profile', 'email'], redirectUri: this.redirectUri, codeVerifier: saved.verifier });
+      const r = await m.app.acquireTokenByCode({ code, scopes: ['openid', 'profile', 'email'], redirectUri: this.redirectUri, codeVerifier: saved.verifier });
       const claims = r.idTokenClaims as { tid?: string; preferred_username?: string; email?: string };
-      if (claims.tid !== config.ENTRA_TENANT_ID) return fail('wrong_tenant');
+      if (claims.tid !== m.entra.tenantId) return fail('wrong_tenant');
       const email = (claims.email ?? claims.preferred_username ?? '').toLowerCase();
       const admin = await this.db.adminUser.findUnique({ where: { email } });
       if (!admin || !admin.active) {

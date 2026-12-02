@@ -9,8 +9,10 @@ const schema = z.object({
   PUBLIC_URL: z.string().url().default('http://localhost:5173'),
   COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
 
-  // SMS
-  SMS_PROVIDER: z.enum(['console', 'softline']).default('console'),
+  // Integration settings below are optional fallbacks: super admins manage them in the panel
+  // ("Parametrlər"), and a value saved there wins over the environment.
+  // SMS. Without SMS_PROVIDER, production uses Soft-line and development prints codes to the log.
+  SMS_PROVIDER: z.enum(['console', 'softline']).optional(),
   SMS_URL: z.string().url().default('https://gw.soft-line.az/sendsms'),
   SMS_USERNAME: z.string().optional(),
   SMS_API_KEY: z.string().optional(),
@@ -37,7 +39,7 @@ const schema = z.object({
   TEAMS_WEBHOOK_URL: z.string().url().startsWith('https://').optional(),
 });
 
-export type AppConfig = z.infer<typeof schema>;
+export type AppConfig = Omit<z.infer<typeof schema>, 'SMS_PROVIDER'> & { SMS_PROVIDER: 'console' | 'softline' };
 
 export function loadConfig(env = process.env): AppConfig {
   // An empty value in .env ("MAIL_SENDER=") means "not set", not an invalid e-mail or URL.
@@ -46,16 +48,12 @@ export function loadConfig(env = process.env): AppConfig {
     if (cfg.ADMIN_DEV_LOGIN) throw new Error('ADMIN_DEV_LOGIN must be false in production');
     if (!cfg.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
     if (cfg.SMS_PROVIDER === 'console') throw new Error('SMS_PROVIDER=console is not allowed in production');
-    if (!cfg.SMS_USERNAME || !cfg.SMS_API_KEY || !cfg.SMS_SENDER) throw new Error('SMS_USERNAME, SMS_API_KEY and SMS_SENDER are required');
     if (!cfg.SMS_URL.startsWith('https://')) throw new Error('SMS_URL must use https');
-    if (!cfg.ENTRA_TENANT_ID || !cfg.ENTRA_CLIENT_ID || !cfg.ENTRA_CLIENT_SECRET)
-      throw new Error('ENTRA_* settings are required in production');
     // Docker's own networks would let every visitor in if the real client IP is ever lost behind a proxy.
-    if (!env.ADMIN_BOOTSTRAP_CIDRS) throw new Error('ADMIN_BOOTSTRAP_CIDRS (office networks) is required in production');
     if (/(^|,)\s*(172\.16\.0\.0\/12|0\.0\.0\.0\/0|::\/0)/.test(cfg.ADMIN_BOOTSTRAP_CIDRS))
       throw new Error('ADMIN_BOOTSTRAP_CIDRS must list office networks only, not 172.16.0.0/12 (Docker) or 0.0.0.0/0');
   }
-  return cfg;
+  return { ...cfg, SMS_PROVIDER: cfg.SMS_PROVIDER ?? (cfg.NODE_ENV === 'production' ? 'softline' : 'console') };
 }
 
 export const config = loadConfig();

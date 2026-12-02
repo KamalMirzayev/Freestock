@@ -32,6 +32,9 @@ export class AdminNetworkService {
     this.loadedAt = Date.now();
   }
 
+  /** Re-reads the allow-list now (after a change made outside this service). */
+  reload() { return this.load(); }
+
   async allows(ip: string) {
     if (!this.matcher || Date.now() - this.loadedAt > 30_000) await this.load();
     return this.matcher!(ip);

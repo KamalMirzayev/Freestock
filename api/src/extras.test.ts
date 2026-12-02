@@ -121,3 +121,28 @@ describe('config', () => {
     expect(cfg.TEAMS_WEBHOOK_URL).toBeUndefined();
   });
 });
+
+describe('panel settings', () => {
+  it('seals secrets so only the same APP_SECRET can read them', async () => {
+    const { seal, unseal } = await import('./common/crypto');
+    const s = seal('soft-line-key', 'a'.repeat(40));
+    expect(s).not.toContain('soft-line-key');
+    expect(unseal(s, 'a'.repeat(40))).toBe('soft-line-key');
+    expect(unseal(s, 'b'.repeat(40))).toBeNull();
+    const parts = s.split('.'); parts[3] = parts[3].slice(0, -2) + (parts[3].endsWith('A') ? 'BB' : 'AA');
+    expect(unseal(parts.join('.'), 'a'.repeat(40))).toBeNull();
+    expect(seal('x', 'a'.repeat(40))).not.toBe(seal('x', 'a'.repeat(40)));
+  });
+  it('treats private and Docker addresses as not public', async () => {
+    const { isPublicIp } = await import('./settings/setup.service');
+    for (const ip of ['172.18.0.1', '10.1.2.3', '192.168.1.5', '127.0.0.1', '::1', 'fd00::1', '']) expect(isPublicIp(ip)).toBe(false);
+    for (const ip of ['91.107.161.76', '85.132.1.1', '2a01:4f8::1']) expect(isPublicIp(ip)).toBe(true);
+  });
+  it('validates values before saving', async () => {
+    const { SETTINGS } = await import('./settings/settings.service');
+    expect(SETTINGS['entra.tenantId'].check.safeParse('not-a-guid').success).toBe(false);
+    expect(SETTINGS['entra.tenantId'].check.safeParse('6f1c2b4e-1111-4a2b-9c3d-0123456789ab').success).toBe(true);
+    expect(SETTINGS['teams.webhookUrl'].check.safeParse('http://x.y').success).toBe(false);
+    expect(SETTINGS['sms.sender'].check.safeParse('Twelve-chars').success).toBe(false);
+  });
+});

@@ -4,7 +4,7 @@ import { Brand, Modal, Spinner, useTick, useToast } from '../components/ui';
 import { api, ApiError, d, dt, left, money, periodLabel } from '../lib/api';
 import { AdminMe, Permission, PERMISSIONS, TIER_LABEL, TierId, unlockText } from '../lib/types';
 
-type Tab = 'res' | 'reports' | 'dealers' | 'stock' | 'photos' | 'news' | 'users' | 'network' | 'integration' | 'audit' | 'rules';
+type Tab = 'res' | 'reports' | 'dealers' | 'stock' | 'photos' | 'news' | 'users' | 'network' | 'integration' | 'settings' | 'audit' | 'rules';
 const can = (me: AdminMe, p: Permission) => me.role === 'SUPER_ADMIN' || me.permissions.includes(p);
 
 /** Loads data and re-loads on demand; redirects to login when the admin session ends. */
@@ -44,6 +44,7 @@ export default function Admin({ me }: { me: AdminMe }) {
     ['users', 'İstifadəçilər', true],
     ['network', 'IP ağ siyahısı', true],
     ['integration', 'İnteqrasiya (1C)', me.role === 'SUPER_ADMIN'],
+    ['settings', 'Parametrlər', me.role === 'SUPER_ADMIN'],
     ['audit', 'Audit', can(me, 'AUDIT_VIEW')],
     ['rules', 'Qaydalar', true],
   ];
@@ -76,6 +77,7 @@ export default function Admin({ me }: { me: AdminMe }) {
         {tab === 'users' && <Users me={me} />}
         {tab === 'network' && <Network me={me} />}
         {tab === 'integration' && <Integration />}
+        {tab === 'settings' && <Settings goNetwork={() => setTab('network')} />}
         {tab === 'audit' && <Audit />}
         {tab === 'rules' && <Rules />}
       </div></main>
@@ -808,6 +810,137 @@ function Network({ me }: { me: AdminMe }) {
       <p className="hint" style={{ marginTop: 12 }}>Daimi şəbəkələr server faylında saxlanılır və paneldən silinmir. Bu, siyahı səhv dəyişdiriləndə girişin tam bağlanmasının qarşısını alır. Hazırkı şəbəkənizi silmək mümkün deyil.</p>
     </>
   );
+}
+
+// ---------------- Settings (super admin) ----------------
+type SettingVal = { value?: string; set: boolean; source: 'panel' | 'env' | null };
+interface SettingsView { values: Record<string, SettingVal>; redirectUri: string; smsProvider: 'console' | 'softline' }
+type Field = { key: string; label: string; secret?: boolean; placeholder?: string; hint?: string };
+
+function SettingsSection({ title, intro, fields, data, onSaved, children }: { title: string; intro: ReactNode; fields: Field[]; data: SettingsView; onSaved: (v: SettingsView) => void; children?: ReactNode }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fm = e.currentTarget; const f = new FormData(fm);
+    const patch: Record<string, string> = {};
+    for (const x of fields) { const v = String(f.get(x.key) ?? '').trim(); if (v && v !== (data.values[x.key]?.value ?? '')) patch[x.key] = v; }
+    if (!Object.keys(patch).length) { toast('Dəyişiklik yoxdur'); return; }
+    setBusy(true);
+    try { onSaved(await api.patch<SettingsView>('/admin/settings', patch)); fm.querySelectorAll<HTMLInputElement>('input[data-secret]').forEach((i) => { i.value = ''; }); toast('Yadda saxlanıldı'); }
+    catch (e2) { toast((e2 as Error).message); }
+    finally { setBusy(false); }
+  };
+  const clear = async (x: Field) => {
+    try { onSaved(await api.patch<SettingsView>('/admin/settings', { [x.key]: null })); toast('Silindi'); } catch (e2) { toast((e2 as Error).message); }
+  };
+  const ready = fields.every((x) => data.values[x.key]?.set);
+  return (
+    <section className="rule setting">
+      <div className="hd" style={{ margin: 0 }}><h3 style={{ fontSize: 18 }}>{title}</h3>{ready ? <span className="tag sold">Qurulub</span> : <span className="tag warn">Qurulmayıb</span>}</div>
+      <p className="hint">{intro}</p>
+      <form onSubmit={save} className="setform">
+        {fields.map((x) => {
+          const v = data.values[x.key];
+          return (
+            <label key={x.key}>
+              <span>{x.label}{v?.source === 'env' && <small className="hint"> · server faylından</small>}</span>
+              <div className="row">
+                <input className="sel mono" name={x.key} data-secret={x.secret ? '' : undefined} type={x.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false}
+                  defaultValue={x.secret ? '' : v?.value ?? ''} placeholder={x.secret ? (v?.set ? '•••••••• saxlanılıb (dəyişmək üçün yenisini yazın)' : 'Daxil edilməyib') : x.placeholder} />
+                {v?.source === 'panel' && <button type="button" className="btn sm ghost" onClick={() => clear(x)}>Sil</button>}
+              </div>
+              {x.hint && <small className="hint">{x.hint}</small>}
+            </label>
+          );
+        })}
+        <div><button className="btn" disabled={busy}>Yadda saxla</button></div>
+      </form>
+      {children}
+    </section>
+  );
+}
+
+function TestButton({ label, run }: { label: string; run: () => Promise<{ ok: boolean; error?: string; note?: string; to?: string }> }) {
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="testrow">
+      <button type="button" className="btn sm ghost" disabled={busy} onClick={async () => {
+        setBusy(true); setRes(null);
+        try { const r = await run(); setRes({ ok: r.ok, text: r.ok ? (r.note ?? (r.to ? `Göndərildi: ${r.to}` : 'Uğurlu')) : r.error ?? 'Uğursuz' }); }
+        catch (e) { setRes({ ok: false, text: (e as Error).message }); }
+        finally { setBusy(false); }
+      }}>{busy ? 'Yoxlanılır…' : label}</button>
+      {res && <span className={res.ok ? 'ok' : 'bad'} role="status">{res.text}</span>}
+    </div>
+  );
+}
+
+function Settings({ goNetwork }: { goNetwork: () => void }) {
+  const [data, , setData] = useSettings();
+  const toast = useToast();
+  const [phone, setPhone] = useState('');
+  if (!data) return <Spinner />;
+  return (
+    <>
+      <div className="hd"><h2>Parametrlər</h2></div>
+      <p className="hint" style={{ marginBottom: 16 }}>Xarici xidmətlərin qoşulması. Gizli açarlar şifrələnmiş saxlanılır, yazıldıqdan sonra heç vaxt göstərilmir. Hər dəyişiklik audit jurnalına düşür (dəyərlər yox, yalnız hansı sahənin dəyişdiyi).</p>
+      <div className="settings">
+        <SettingsSection title="SMS (Soft-line)" data={data} onSaved={setData}
+          intro="Dilerlərə giriş kodu və bildirişlər bu hesabla göndərilir. Məlumatları Soft-line verir."
+          fields={[
+            { key: 'sms.username', label: 'İstifadəçi adı' },
+            { key: 'sms.apiKey', label: 'Parol / API açarı', secret: true },
+            { key: 'sms.sender', label: 'Göndərən adı', placeholder: 'məs. GroupMotors', hint: 'Soft-line-da təsdiqlənmiş ad, ən çox 11 simvol' },
+          ]}>
+          <div className="testrow">
+            <input className="sel mono" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+994 50 123 45 67" style={{ maxWidth: 200 }} aria-label="Test nömrəsi" />
+            <TestButton label="Test SMS göndər" run={() => phone ? api.post('/admin/settings/test-sms', { phone }) : Promise.resolve({ ok: false, error: 'Nömrəni yazın' })} />
+          </div>
+        </SettingsSection>
+
+        <SettingsSection title="Microsoft 365 girişi" data={data} onSaved={setData}
+          intro="Admin panelinə korporativ hesabla giriş. Azure portalında (Entra ID → App registrations) tətbiq yaradın və aşağıdakı ünvanı Redirect URI kimi əlavə edin."
+          fields={[
+            { key: 'entra.tenantId', label: 'Directory (tenant) ID', placeholder: '00000000-0000-0000-0000-000000000000' },
+            { key: 'entra.clientId', label: 'Application (client) ID', placeholder: '00000000-0000-0000-0000-000000000000' },
+            { key: 'entra.clientSecret', label: 'Client secret', secret: true, hint: 'Certificates & secrets → New client secret. Müddəti bitəndə burada yeniləyin.' },
+          ]}>
+          <div className="testrow">
+            <span className="hint">Redirect URI (Web):</span>
+            <code className="mono">{data.redirectUri}</code>
+            <button type="button" className="btn sm ghost" onClick={() => navigator.clipboard?.writeText(data.redirectUri).then(() => toast('Kopyalandı'))}>Kopyala</button>
+          </div>
+          <TestButton label="Bağlantını yoxla" run={() => api.post('/admin/settings/test-entra')} />
+        </SettingsSection>
+
+        <SettingsSection title="E-poçt bildirişləri" data={data} onSaved={setData}
+          intro="Rezerv, eskalasiya və gündəlik xülasə məktubları bu poçt qutusundan Microsoft Graph ilə göndərilir. Yuxarıdakı Microsoft 365 tətbiqinə Mail.Send (Application) icazəsi lazımdır."
+          fields={[{ key: 'mail.sender', label: 'Göndərən poçt qutusu', placeholder: 'freestock@groupmotors.az' }]}>
+          <TestButton label="Mənə test e-poçtu göndər" run={() => api.post('/admin/settings/test-mail')} />
+        </SettingsSection>
+
+        <SettingsSection title="Teams bildirişləri" data={data} onSaved={setData}
+          intro='Kanalda Workflows → "Post to a channel when a webhook request is received" yaradın və verilən ünvanı bura yazın. İstəyə bağlıdır.'
+          fields={[{ key: 'teams.webhookUrl', label: 'Webhook ünvanı', secret: true }]}>
+          <TestButton label="Test bildirişi göndər" run={() => api.post('/admin/settings/test-teams')} />
+        </SettingsSection>
+
+        <section className="rule setting">
+          <div className="hd" style={{ margin: 0 }}><h3 style={{ fontSize: 18 }}>Ofis IP ünvanları</h3></div>
+          <p className="hint">Admin paneli yalnız icazəli şəbəkələrdən açılır. Ofislərin xarici IP ünvanlarını "IP ağ siyahısı" bölməsində əlavə edin.</p>
+          <div><button type="button" className="btn sm ghost" onClick={goNetwork}>IP ağ siyahısına keç</button></div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function useSettings() {
+  const [data, reload] = useData<SettingsView>('/admin/settings');
+  const [saved, setSaved] = useState<SettingsView | null>(null);
+  return [saved ?? data, reload, setSaved] as const;
 }
 
 // ---------------- Integration (1C / ERP) ----------------

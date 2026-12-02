@@ -13,8 +13,14 @@ describe('production config', () => {
     expect(() => loadConfig({ ...prod, ADMIN_DEV_LOGIN: 'true' })).toThrow();
     expect(() => loadConfig({ ...prod, SMS_PROVIDER: 'console' })).toThrow();
   });
-  it('requires office networks and refuses Docker or open ranges', () => {
-    expect(() => loadConfig({ ...prod, ADMIN_BOOTSTRAP_CIDRS: undefined })).toThrow(/required/);
+  it('starts without integration settings (they are managed in the panel)', () => {
+    const c = loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://x', APP_SECRET: 'x'.repeat(40), PUBLIC_URL: 'https://91.107.161.76:9443' });
+    expect(c.SMS_PROVIDER).toBe('softline');
+    expect(c.ENTRA_CLIENT_ID).toBeUndefined();
+    expect(c.ADMIN_BOOTSTRAP_CIDRS).toBe('127.0.0.1/32');
+  });
+  it('defaults to console SMS outside production', () => expect(loadConfig({ DATABASE_URL: 'x', APP_SECRET: 'x'.repeat(40) }).SMS_PROVIDER).toBe('console'));
+  it('refuses Docker or open ranges', () => {
     expect(() => loadConfig({ ...prod, ADMIN_BOOTSTRAP_CIDRS: '10.10.0.0/16,172.16.0.0/12' })).toThrow(/Docker/);
     expect(() => loadConfig({ ...prod, ADMIN_BOOTSTRAP_CIDRS: '0.0.0.0/0' })).toThrow();
   });

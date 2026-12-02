@@ -442,3 +442,14 @@ model QueueEntry {
   @@unique([carId, dealerId])
   @@index([carId, createdAt])
 }
+
+/**
+ * Integration settings managed by super admins in the panel (SMS, Microsoft 365, mail, Teams).
+ * Secret values are stored encrypted (AES-256-GCM, key derived from APP_SECRET) and never returned.
+ */
+model Setting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}

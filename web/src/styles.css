@@ -245,3 +245,15 @@ td.up b{color:var(--ok)} td.down b{color:var(--accInk)}
 .statcard table.cmp td:first-child,.statcard table.cmp th:first-child{width:55%}
 .statcard table.cmp th{min-width:0}
 @media (max-width:640px){.filterbox .tools:not(.more) .sel{flex:1 1 100%}}
+/* settings (super admin) */
+.settings{display:grid;gap:14px;max-width:860px}
+.setting{display:grid;gap:12px}
+.setting .hd{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.tag.warn{background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--accInk)}
+.setform{display:grid;gap:12px}
+.setform label{display:grid;gap:4px;font-size:14px;font-weight:500}
+.setform .row{display:flex;gap:8px;align-items:center}
+.setform .row input{flex:1 1 auto;min-width:0}
+.testrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.testrow code{background:var(--panel);padding:6px 10px;border-radius:8px;font-size:13px;word-break:break-all}
+.testrow .ok{color:var(--ok)}.testrow .bad{color:var(--accInk)}

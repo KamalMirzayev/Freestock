@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfidentialClientApplication } from '@azure/msal-node';
-import { config } from '../common/config';
+import { SettingsService } from '../settings/settings.service';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -24,55 +23,56 @@ export { esc as escapeHtml };
 @Injectable()
 export class NotifyService {
   private readonly log = new Logger('Notify');
-  private readonly msal = config.ENTRA_CLIENT_ID && config.ENTRA_TENANT_ID && config.ENTRA_CLIENT_SECRET && config.MAIL_SENDER
-    ? new ConfidentialClientApplication({ auth: { clientId: config.ENTRA_CLIENT_ID, authority: `https://login.microsoftonline.com/${config.ENTRA_TENANT_ID}`, clientSecret: config.ENTRA_CLIENT_SECRET } })
-    : null;
 
-  get mailEnabled() { return !!this.msal; }
+  constructor(private readonly settings: SettingsService) {}
 
   async mail(to: string[], subject: string, html: string): Promise<boolean> {
-    const rcpt = [...new Set(to.filter(Boolean))];
-    if (!rcpt.length) return false;
-    if (!this.msal) {
-      this.log.log(`[mail not configured] "${subject}" -> ${rcpt.length} recipient(s)`);
-      return false;
-    }
-    try {
-      const tok = await this.msal.acquireTokenByClientCredential({ scopes: ['https://graph.microsoft.com/.default'] });
-      const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(config.MAIL_SENDER!)}/sendMail`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
-        headers: { authorization: `Bearer ${tok!.accessToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ message: { subject, body: { contentType: 'HTML', content: html }, toRecipients: rcpt.map((address) => ({ emailAddress: { address } })) }, saveToSentItems: false }),
-      });
-      if (!res.ok) throw new Error(`Graph ${res.status}`);
-      return true;
-    } catch (e) {
-      this.log.error(`mail "${subject}" failed: ${(e as Error).message}`);
+    try { await this.sendMail(to, subject, html); return true; } catch (e) {
+      const msg = (e as Error).message;
+      if (msg === 'not_configured') this.log.log(`[mail not configured] "${subject}"`);
+      else this.log.error(`mail "${subject}" failed: ${msg}`);
       return false;
     }
   }
 
+  /** Throws 'not_configured' or the Graph error; the panel's test button shows it. */
+  async sendMail(to: string[], subject: string, html: string): Promise<void> {
+    const rcpt = [...new Set(to.filter(Boolean))];
+    if (!rcpt.length) throw new Error('no recipients');
+    const [m, sender] = await Promise.all([this.settings.msal(), this.settings.get('mail.sender')]);
+    if (!m || !sender) throw new Error('not_configured');
+    const tok = await m.app.acquireTokenByClientCredential({ scopes: ['https://graph.microsoft.com/.default'] });
+    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sender)}/sendMail`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
+      headers: { authorization: `Bearer ${tok!.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ message: { subject, body: { contentType: 'HTML', content: html }, toRecipients: rcpt.map((address) => ({ emailAddress: { address } })) }, saveToSentItems: false }),
+    });
+    if (!res.ok) throw new Error(`Graph ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+  }
+
   /** Posts a short card to the configured Teams channel. */
   async teams(title: string, lines: string[], link?: string): Promise<boolean> {
-    if (!config.TEAMS_WEBHOOK_URL) return false;
-    try {
-      const card = {
-        type: 'message',
-        attachments: [{
-          contentType: 'application/vnd.microsoft.card.adaptive',
-          content: {
-            $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4',
-            body: [{ type: 'TextBlock', size: 'Medium', weight: 'Bolder', text: title, wrap: true }, ...lines.map((text) => ({ type: 'TextBlock', text, wrap: true, spacing: 'Small' }))],
-            ...(link ? { actions: [{ type: 'Action.OpenUrl', title: 'Panelde aç', url: link }] } : {}),
-          },
-        }],
-      };
-      const res = await fetch(config.TEAMS_WEBHOOK_URL, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json' }, body: JSON.stringify(card) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return true;
-    } catch (e) {
-      this.log.error(`teams "${title}" failed: ${(e as Error).message}`);
+    try { await this.sendTeams(title, lines, link); return true; } catch (e) {
+      if ((e as Error).message !== 'not_configured') this.log.error(`teams "${title}" failed: ${(e as Error).message}`);
       return false;
     }
+  }
+
+  async sendTeams(title: string, lines: string[], link?: string): Promise<void> {
+    const url = await this.settings.get('teams.webhookUrl');
+    if (!url) throw new Error('not_configured');
+    const card = {
+      type: 'message',
+      attachments: [{
+        contentType: 'application/vnd.microsoft.card.adaptive',
+        content: {
+          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4',
+          body: [{ type: 'TextBlock', size: 'Medium', weight: 'Bolder', text: title, wrap: true }, ...lines.map((text) => ({ type: 'TextBlock', text, wrap: true, spacing: 'Small' }))],
+          ...(link ? { actions: [{ type: 'Action.OpenUrl', title: 'Panelde aç', url: link }] } : {}),
+        },
+      }],
+    };
+    const res = await fetch(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json' }, body: JSON.stringify(card) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
   }
 }

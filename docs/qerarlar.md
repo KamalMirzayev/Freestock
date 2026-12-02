@@ -30,3 +30,10 @@
 - Riskli diler limiti: son 30 gündə 3+ rezerv satışsız bitib və çevrilmə 40%-dən aşağıdırsa, limit avtomatik 1 rezerv × 24 saata enir, nəticə yaxşılaşanda özü bərpa olunur. Admin dileri istisna edə bilər.
 - Diler göstəriciləri: bu ay və son 90 gün üzrə öz rəqəmləri anonim ortalama ilə (digər dilerlərin adı və rəqəmi göstərilmir).
 - Təsdiq SLA: rezerv 8 saatdan çox təsdiqsiz qalırsa, "Gecikən təsdiqlər" seçilmiş rəhbər adminlərə e-poçt və Teams bildirişi gedir, adminə "Gecikir" nişanı çıxır.
+
+## Parametrlər paneldə (02.12.2026)
+
+- SMS (Soft-line), Microsoft 365 girişi, e-poçt göndərən və Teams webhook admin panelində **Parametrlər** bölməsindən idarə olunur, `.env`-də saxlanmır. Yalnız super admin görür və dəyişir.
+- Gizli açarlar bazada şifrəli (AES-256-GCM) saxlanır, paneldə yalnız "saxlanılıb" görünür. Audit jurnalına hansı sahənin dəyişdiyi yazılır, dəyər yazılmır. Hər bölmədə test düyməsi var.
+- Ofis IP-ləri **IP ağ siyahısı** bölməsindədir.
+- İlk giriş: super admin yoxdursa, server birdəfəlik quraşdırma linki verir (24 saat). Link ilk super admini yaradır və onun IP-sini ağ siyahıya əlavə edir. Giriş itərsə, serverdə yeni link yaradılır.
