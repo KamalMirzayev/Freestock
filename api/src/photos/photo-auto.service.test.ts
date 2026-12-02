@@ -7,8 +7,9 @@ const c = (title: string, licence = 'CC BY-SA 4.0', width = 4000, height = 2600)
 describe('photo candidate scoring', () => {
   it('prefers the exact year and a front view', () => {
     const a = scoreCandidate(c('2025 Toyota Camry LE, front left.jpg'), 'Toyota', 'Camry', 2025)!;
-    const b = scoreCandidate(c('Toyota Camry Hong Kong (2019).jpg'), 'Toyota', 'Camry', 2025)!;
+    const b = scoreCandidate(c('2025 Toyota Camry LE.jpg'), 'Toyota', 'Camry', 2025)!;
     expect(a).toBeGreaterThan(b);
+    expect(scoreCandidate(c('Toyota Camry Hong Kong (2019).jpg'), 'Toyota', 'Camry', 2025)).toBeNull();
   });
   it('rejects rear, interior and non-commercial licences', () => {
     expect(scoreCandidate(c('2025 Toyota Camry rear.jpg'), 'Toyota', 'Camry', 2025)).toBeNull();
@@ -16,9 +17,8 @@ describe('photo candidate scoring', () => {
     expect(scoreCandidate(c('2025 Toyota Camry.jpg', 'CC BY-NC 4.0'), 'Toyota', 'Camry', 2025)).toBeNull();
   });
   it('ignores photo dates and sibling models', () => {
-    const old = scoreCandidate(c('2003 Toyota RAV4 L, front left, 06-15-2025.jpg'), 'Toyota', 'RAV4', 2025)!;
-    const cur = scoreCandidate(c('2025 Toyota RAV4 Hybrid Adventure.jpg'), 'Toyota', 'RAV4', 2025)!;
-    expect(cur).toBeGreaterThan(old);
+    expect(scoreCandidate(c('2003 Toyota RAV4 L, front left, 06-15-2025.jpg'), 'Toyota', 'RAV4', 2025)).toBeNull();
+    expect(scoreCandidate(c('2025 Toyota RAV4 Hybrid Adventure.jpg'), 'Toyota', 'RAV4', 2025)).not.toBeNull();
     expect(scoreCandidate(c('2025 Toyota Corolla Cross Red Bull.jpg'), 'Toyota', 'Corolla', 2025)).toBeNull();
     expect(scoreCandidate(c('BYD Sealion 6 DM-i 2025.jpg'), 'BYD', 'Seal U', 2025)).toBeNull();
     expect(scoreCandidate(c('BYD Seal U DM-i (2025).jpg'), 'BYD', 'Seal U', 2025)).not.toBeNull();
@@ -55,5 +55,18 @@ describe('searchNames', () => {
     expect(searchNames('BYD', 'Yuan Up EV')).toEqual(['Yuan Up EV', 'Yuan Up', 'Atto 2']);
     expect(searchNames('Mitsubishi', 'NEW L200')).toEqual(['NEW L200', 'L200', 'Triton']);
     expect(searchNames('Toyota', 'RAV4')).toEqual(['RAV4']);
+  });
+});
+
+describe('model generation', () => {
+  const base = { url: 'u', width: 3000, height: 2000, licence: 'CC BY-SA 4.0', artist: 'a', page: 'p' };
+  it('rejects photos taken years before the model year', async () => {
+    const { scoreCandidate, takenYear } = await import('./photo-auto.service');
+    expect(takenYear('Toyota RAV4 2026 20260202.jpg', '')).toBe(2026);
+    expect(takenYear('x.jpg', '2019:05:01 10:00:00')).toBe(2019);
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg', taken: 2017 }, 'Toyota', 'Land Cruiser Prado', 2026)).toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado 2018 front.jpg' }, 'Toyota', 'Land Cruiser Prado', 2026)).toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg', taken: 2025 }, 'Toyota', 'Land Cruiser Prado', 2026)).not.toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg' }, 'Toyota', 'Land Cruiser Prado', 2026)).toBeNull();
   });
 });

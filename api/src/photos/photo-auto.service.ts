@@ -14,7 +14,7 @@ const BAD_WORDS = /\b(rear|back|heck|interior|inside|cockpit|dashboard|dash|engi
 const GOOD_WORDS = /\b(front|front[- ]left|front[- ]right|frontal|3\/4|three[- ]quarter|side|profile|exterior)\b/i;
 export const BG = '#f4f6f5';
 
-export interface Candidate { title: string; url: string; width: number; height: number; licence: string; artist: string; page: string }
+export interface Candidate { title: string; url: string; width: number; height: number; licence: string; artist: string; page: string; /** Year the photo was taken, when known. */ taken?: number }
 
 const stripHtml = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -23,6 +23,14 @@ const tokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9а-я]+/gi, ' ').
 const VARIANTS = new Set(['cross', 'concept', 'prototype', 'sport', 'sportback', 'van', 'coupe', 'cabrio', 'convertible']);
 /** Dates like 05-24-2025 or 2025-04-09 are when the photo was taken, not the model year. */
 const stripDates = (s: string) => s.replace(/\b\d{1,2}[-./]\d{1,2}[-./](19|20)\d{2}\b/g, ' ').replace(/\b(19|20)\d{2}[-./]\d{2}[-./]\d{2}\b/g, ' ').replace(/\(\d{8}[^)]*\)/g, ' ');
+
+/** Year a photo was taken: from the file's metadata, else from a date in its title (20260202, 2026-02-02, 02-02-2026). */
+export function takenYear(title: string, meta: string): number | undefined {
+  const m = /\b((?:19|20)\d{2})[-:./]\d{2}[-:./]\d{2}/.exec(meta) ?? /\b((?:19|20)\d{2})\b/.exec(meta);
+  if (m) return Number(m[1]);
+  const t = /\b((?:19|20)\d{2})(?:[01]\d)(?:[0-3]\d)\b/.exec(title) ?? /\b((?:19|20)\d{2})[-.](?:[01]\d)[-.](?:[0-3]\d)\b/.exec(title) ?? /\b(?:[0-3]?\d)[-.](?:[01]?\d)[-.]((?:19|20)\d{2})\b/.exec(title);
+  return t ? Number(t[1]) : undefined;
+}
 
 /** Higher is better; null = unusable. Pure so it can be unit tested. */
 export function scoreCandidate(c: Candidate, brand: string, model: string, year: number): number | null {
@@ -38,11 +46,15 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   if (after && VARIANTS.has(after) && !mt.includes(after)) return null;
   let score = 0;
   if (tt.includes(tokens(brand)[0])) score += 2;
+  // Same model year only: the title names the year, or the photo was taken around it (a launch car the
+  // year before counts) and the title names no other year. Undated photos are skipped: they are
+  // too often an older generation.
   const years = [...stripDates(t).matchAll(/\b(19|20)\d{2}\b/g)].map((m) => Number(m[0]));
-  if (years.includes(year)) score += 6;
-  else if (years.some((y) => Math.abs(y - year) <= 1)) score += 3;
-  else if (years.length && years.every((y) => Math.abs(y - year) > 3)) score -= 6;
-  else if (!years.length) score -= 1;
+  const titled = years.includes(year);
+  const takenOk = !!c.taken && c.taken >= year - 1 && c.taken <= year + 1 && years.every((y) => Math.abs(y - year) <= 1);
+  if (!titled && !takenOk) return null;
+  if (titled) score += 6;
+  if (takenOk) score += 4;
   if (GOOD_WORDS.test(t)) score += 3;
   if (/\bfront\b/i.test(t) && /\b(left|right)\b/i.test(t)) score += 2;
   score += Math.min(2, c.width / 2000);
@@ -75,8 +87,8 @@ export class PhotoAutoService implements OnApplicationBootstrap {
 
   private async commons(query: string): Promise<Candidate[]> {
     const p = new URLSearchParams({
-      action: 'query', format: 'json', generator: 'search', gsrsearch: `${query} filetype:bitmap`, gsrnamespace: '6', gsrlimit: '30',
-      prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiextmetadatafilter: 'LicenseShortName|Artist', iiurlwidth: '2400',
+      action: 'query', format: 'json', generator: 'search', gsrsearch: `${query} filetype:bitmap`, gsrnamespace: '6', gsrlimit: '50',
+      prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiextmetadatafilter: 'LicenseShortName|Artist|DateTimeOriginal|DateTime', iiurlwidth: '2400',
     });
     const res = await fetch(`${COMMONS}?${p}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`commons ${res.status}`);
@@ -85,8 +97,23 @@ export class PhotoAutoService implements OnApplicationBootstrap {
       const i = pg.imageinfo?.[0];
       if (!i) return [];
       return [{ title: pg.title.replace(/^File:/, ''), url: i.thumburl ?? i.url, width: i.width, height: i.height, page: i.descriptionurl,
-        licence: stripHtml(i.extmetadata?.LicenseShortName?.value ?? ''), artist: stripHtml(i.extmetadata?.Artist?.value ?? 'Wikimedia Commons').slice(0, 80) }];
+        licence: stripHtml(i.extmetadata?.LicenseShortName?.value ?? ''), artist: stripHtml(i.extmetadata?.Artist?.value ?? 'Wikimedia Commons').slice(0, 80),
+        taken: takenYear(pg.title, stripHtml(i.extmetadata?.DateTimeOriginal?.value ?? i.extmetadata?.DateTime?.value ?? '')) }];
     });
+  }
+
+  /** Openverse (openverse.org): openly licensed images from Flickr and other collections, commercial use and changes allowed. */
+  private async openverse(query: string): Promise<Candidate[]> {
+    const p = new URLSearchParams({ q: query, license_type: 'commercial,modification', page_size: '40', mature: 'false' });
+    const res = await fetch(`https://api.openverse.org/v1/images/?${p}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`openverse ${res.status}`);
+    const j = (await res.json()) as { results?: { title?: string; url: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url?: string; source?: string; tags?: { name: string }[] }[] };
+    return (j.results ?? []).filter((r) => r.source !== 'wikimedia' && r.url).map((r) => ({
+      title: `${r.title ?? ''} ${(r.tags ?? []).map((x) => x.name).filter((n) => /^(19|20)\d{2}$/.test(n)).join(' ')}`.trim(),
+      url: r.url, width: r.width ?? 0, height: r.height ?? 1, page: r.foreign_landing_url ?? r.url,
+      licence: r.license === 'cc0' ? 'CC0' : r.license === 'pdm' ? 'Public domain' : `CC ${r.license.toUpperCase()} ${r.license_version ?? ''}`.trim(),
+      artist: (r.creator ?? r.source ?? 'Openverse').slice(0, 80),
+    }));
   }
 
   /** Best candidates for a model-year, best first. */
@@ -95,9 +122,9 @@ export class PhotoAutoService implements OnApplicationBootstrap {
     for (const name of searchNames(brand, model)) {
       for (const q of [`${brand} ${name} ${year}`, `${brand} ${name}`]) {
         for (const c of await this.commons(q)) if (!exclude.includes(c.page) && !seen.has(c.page)) seen.set(c.page, { c, name });
-        if (seen.size >= 10) break;
       }
-      if (seen.size >= 10) break;
+      // Other open collections; a failure there never blocks Wikimedia results.
+      for (const c of await this.openverse(`${brand} ${name} ${year}`).catch(() => [] as Candidate[])) if (!exclude.includes(c.page) && !seen.has(c.page)) seen.set(c.page, { c, name });
     }
     return [...seen.values()]
       .map(({ c, name }) => ({ c, s: scoreCandidate(c, brand, name, year) }))
@@ -108,9 +135,9 @@ export class PhotoAutoService implements OnApplicationBootstrap {
 
   /** Downloads, removes the background (if the service is configured) and composes a uniform 16:10 card image. */
   async render(url: string, allowPlain = true): Promise<Uint8Array<ArrayBuffer>> {
-    // Only download from Wikimedia's image hosts (originals and thumbnails), whatever the search response says.
+    // Only download from Wikimedia's and Flickr's image hosts, whatever the search response says.
     const u = new URL(url);
-    if (u.protocol !== 'https:' || !['upload.wikimedia.org', 'thumb.wikimedia.org'].includes(u.hostname)) throw new Error('unexpected image host');
+    if (u.protocol !== 'https:' || !(['upload.wikimedia.org', 'thumb.wikimedia.org', 'live.staticflickr.com'].includes(u.hostname) || /^farm\d+\.staticflickr\.com$/.test(u.hostname))) throw new Error('unexpected image host');
     const res = await fetch(url, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`download ${res.status}`);
     const len = Number(res.headers.get('content-length') ?? 0);
