@@ -48,3 +48,12 @@ describe('card image', () => {
     expect([meta.format, meta.width, meta.height]).toEqual(['webp', 1280, 800]);
   });
 });
+
+describe('searchNames', () => {
+  it('drops New/EV and adds market names', async () => {
+    const { searchNames } = await import('./photo-auto.service');
+    expect(searchNames('BYD', 'Yuan Up EV')).toEqual(['Yuan Up EV', 'Yuan Up', 'Atto 2']);
+    expect(searchNames('Mitsubishi', 'NEW L200')).toEqual(['NEW L200', 'L200', 'Triton']);
+    expect(searchNames('Toyota', 'RAV4')).toEqual(['RAV4']);
+  });
+});

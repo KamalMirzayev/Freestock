@@ -49,6 +49,18 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   return score;
 }
 
+/** Same car under other names on Commons (market names, "New"/"EV" words that photo titles rarely carry). */
+const ALIASES: Record<string, string[]> = {
+  'byd|yuan up': ['Atto 2'],
+  'byd|sealion 6': ['Seal U', 'Song Plus'],
+  'mitsubishi|l200': ['Triton'],
+};
+export function searchNames(brand: string, model: string): string[] {
+  const base = model.replace(/\b(new|yeni)\b/gi, ' ').replace(/\b(ev|bev|dm-?i|phev|hev)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const key = `${brand.toLowerCase()}|${base.toLowerCase()}`;
+  return [...new Set([model.trim(), base, ...(ALIASES[key] ?? [])].filter(Boolean))];
+}
+
 @Injectable()
 export class PhotoAutoService implements OnApplicationBootstrap {
   private readonly log = new Logger('PhotoAuto');
@@ -79,13 +91,16 @@ export class PhotoAutoService implements OnApplicationBootstrap {
 
   /** Best candidates for a model-year, best first. */
   async candidates(brand: string, model: string, year: number, exclude: string[] = []) {
-    const seen = new Map<string, Candidate>();
-    for (const q of [`${brand} ${model} ${year}`, `${brand} ${model}`]) {
-      for (const c of await this.commons(q)) if (!exclude.includes(c.page)) seen.set(c.page, c);
+    const seen = new Map<string, { c: Candidate; name: string }>();
+    for (const name of searchNames(brand, model)) {
+      for (const q of [`${brand} ${name} ${year}`, `${brand} ${name}`]) {
+        for (const c of await this.commons(q)) if (!exclude.includes(c.page) && !seen.has(c.page)) seen.set(c.page, { c, name });
+        if (seen.size >= 10) break;
+      }
       if (seen.size >= 10) break;
     }
     return [...seen.values()]
-      .map((c) => ({ c, s: scoreCandidate(c, brand, model, year) }))
+      .map(({ c, name }) => ({ c, s: scoreCandidate(c, brand, name, year) }))
       .filter((x): x is { c: Candidate; s: number } => x.s !== null)
       .sort((a, b) => b.s - a.s)
       .map((x) => ({ ...x.c, score: x.s }));
