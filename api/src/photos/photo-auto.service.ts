@@ -216,6 +216,13 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string): Promis
   if (cut) cut = await keepLargestSubject(cut);
   // A car cut off by the photo's own frame looks broken on a card: let the caller try the next photo.
   if (cut && (await touchesFrame(cut))) throw new Error('car is cut off by the photo frame');
+  // A clean car cut-out is wide and low. A tall one means something (a sign, a person, a roof box) was kept
+  // with the car: the original photo then looks better than a messy cut-out.
+  if (cut) {
+    const t = await sharp(cut).trim({ threshold: 10 }).toBuffer({ resolveWithObject: true });
+    const ratio = t.info.width / t.info.height;
+    if (ratio < 1.45 || ratio > 3.4) cut = null;
+  }
   if (cut) {
     const car = await sharp(cut).trim({ threshold: 10 }).resize({ width: Math.round(W * 0.96), height: Math.round(H * 0.88), fit: 'inside' }).png().toBuffer();
     const m = await sharp(car).metadata();
@@ -249,7 +256,8 @@ export async function touchesFrame(cut: Buffer): Promise<boolean> {
 export async function keepLargestSubject(cut: Buffer): Promise<Buffer | null> {
   const img = sharp(cut).ensureAlpha();
   const { width: W0, height: H0 } = await img.metadata();
-  const s = Math.min(1, 320 / Math.max(W0!, H0!));
+  // Labels at up to 800 px; the mask is only a coarse "which blob" filter, the original alpha keeps the edge.
+  const s = Math.min(1, 800 / Math.max(W0!, H0!));
   const w = Math.max(1, Math.round(W0! * s)), h = Math.max(1, Math.round(H0! * s));
   const a = await sharp(cut).ensureAlpha().extractChannel(3).resize(w, h, { fit: 'fill' }).raw().toBuffer();
   const label = new Int32Array(w * h).fill(-1);
@@ -272,7 +280,7 @@ export async function keepLargestSubject(cut: Buffer): Promise<Buffer | null> {
   // Small mask of the largest component, upscaled and blurred, multiplied into the alpha channel.
   const mask = Buffer.alloc(w * h);
   for (let i = 0; i < w * h; i++) mask[i] = label[i] === best ? 255 : 0;
-  const big = await sharp(mask, { raw: { width: w, height: h, channels: 1 } }).dilate(2).resize(W0!, H0!, { fit: 'fill' }).blur(1.5).extractChannel(0).raw().toBuffer();
+  const big = await sharp(mask, { raw: { width: w, height: h, channels: 1 } }).dilate(6).resize(W0!, H0!, { fit: 'fill' }).blur(3).extractChannel(0).raw().toBuffer();
   const rgba = await sharp(cut).ensureAlpha().raw().toBuffer();
   for (let i = 0, j = 3; i < big.length; i++, j += 4) rgba[j] = Math.min(rgba[j], big[i]);
   return sharp(rgba, { raw: { width: W0!, height: H0!, channels: 4 } }).png().toBuffer();
