@@ -96,6 +96,8 @@ describe('names and generations', () => {
     expect(generationOf('Toyota', 'Toyota Prado')).toBeDefined();
     expect(scoreCandidate({ ...base, title: 'Moscow, Toyota Landcruiser Prado, May 2026 01.jpg', taken: 2026 }, 'Toyota', 'Landcruiser Prado', 2026, generationOf('Toyota', 'Prado'))).toBeNull();
     expect(scoreCandidate({ ...base, title: 'BYD Sealion 6 DM-i 2026 front.jpg' }, 'BYD', 'Sealion 6 EV', 2026)).toBeNull();
+    expect(scoreCandidate({ ...base, title: 'BYD Sealion 6 DM-i 1.5 Premium 2025.jpg' }, 'BYD', 'Sealion 6', 2025, undefined, 'Sealion 6 EV')).toBeNull();
+    expect(scoreCandidate({ ...base, title: '19 Mitsubishi Outlander Sport LE.jpg', taken: 2026 }, 'Mitsubishi', 'Outlander Sport', 2026)).toBeNull();
     expect(scoreCandidate({ ...base, title: 'Mitsubishi Outlander Sport \'19 front.jpg', taken: 2026 }, 'Mitsubishi', 'Outlander Sport', 2026)).toBeNull();
   });
 });

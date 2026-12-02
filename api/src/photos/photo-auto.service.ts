@@ -35,12 +35,12 @@ export function takenYear(title: string, meta: string): number | undefined {
 }
 
 /** Higher is better; null = unusable. Pure so it can be unit tested. */
-export function scoreCandidate(c: Candidate, brand: string, model: string, year: number, gen: Generation | undefined = generationOf(brand, model)): number | null {
+export function scoreCandidate(c: Candidate, brand: string, model: string, year: number, gen: Generation | undefined = generationOf(brand, model), stockModel = model): number | null {
   if (!LICENCE_OK.test(c.licence)) return null;
   const t = c.title.replace(/\.(jpe?g|png|webp|tiff?)$/i, '').replace(/_/g, ' ');
   if (BAD_WORDS.test(t)) return null;
   // An electric model must not get its plug-in hybrid sibling's photo (Sealion 6 EV vs DM-i).
-  if (/\b(ev|bev)\b/i.test(model) && /\b(dm-?i|phev|hybrid)\b/i.test(t)) return null;
+  if (/\b(ev|bev)\b/i.test(stockModel) && /\b(dm-?i|phev|hybrid)\b/i.test(t)) return null;
   if (c.width < 1200 || c.width / c.height < 1.2 || c.width / c.height > 2.4) return null;
   // The model name must appear as whole words in order ("Seal U" must not match "Sealion").
   const tt = tokens(t), mt = tokens(model);
@@ -74,7 +74,7 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
 /** Model years in a title: 2026, and the short form '26 ("Mazda CX-5 L AWD '26"). Photo dates are ignored. */
 export function titleYears(t: string): number[] {
   const s = stripDates(t);
-  return [...[...s.matchAll(/\b(19|20)\d{2}\b/g)].map((m) => Number(m[0])), ...[...s.matchAll(/['’](\d{2})\b/g)].map((m) => 2000 + Number(m[1]))];
+  return [...[...s.matchAll(/\b(19|20)\d{2}\b/g)].map((m) => Number(m[0])), ...[...s.matchAll(/(?:['’]|^\s*)(\d{2})\b(?![-./]\d)/g)].map((m) => 2000 + Number(m[1]))];
 }
 
 /** Same car under other names on Commons (market names, "New"/"EV" words that photo titles rarely carry). */
@@ -166,7 +166,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
       for (const c of await this.openverse(`${brand} ${name} ${year}`).catch(() => [] as Candidate[])) if (!exclude.includes(c.page) && !seen.has(c.page)) seen.set(c.page, { c, name });
     }
     return [...seen.values()]
-      .map(({ c, name }) => ({ c, s: scoreCandidate(c, brand, name, year, generationOf(brand, model) ?? generationOf(brand, name)) }))
+      .map(({ c, name }) => ({ c, s: scoreCandidate(c, brand, name, year, generationOf(brand, model) ?? generationOf(brand, name), model) }))
       .filter((x): x is { c: Candidate; s: number } => x.s !== null)
       .sort((a, b) => b.s - a.s)
       .map((x) => ({ ...x.c, score: x.s }));
