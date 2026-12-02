@@ -740,7 +740,8 @@ function Users({ me }: { me: AdminMe }) {
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const body = { name: f.get('name'), role, permissions: f.getAll('perm').map(String), digestEmail: f.get('digestEmail') === 'on', escalations: f.get('escalations') === 'on', ...(edit === 'new' ? { email: f.get('email') } : { active: f.get('active') === 'on' }) };
+    const self = edit !== 'new' && edit?.id === me.id;
+    const body = { name: f.get('name'), role, permissions: f.getAll('perm').map(String), digestEmail: f.get('digestEmail') === 'on', escalations: f.get('escalations') === 'on', ...(edit === 'new' ? { email: f.get('email') } : self ? {} : { active: f.get('active') === 'on' }) };
     const ok = await act(() => (edit === 'new' ? api.post('/admin/admins', body) : api.patch(`/admin/admins/${(edit as AdminRow).id}`, body)), 'Yadda saxlanıldı');
     if (ok) { setEdit(null); reload(); }
   };
@@ -757,7 +758,7 @@ function Users({ me }: { me: AdminMe }) {
               <td data-l="Rol">{x.role === 'SUPER_ADMIN' ? 'Super admin' : 'Account menecer'}</td>
               <td data-l="İcazələr"><div className="chips">{x.role === 'SUPER_ADMIN' ? <span className="tag sold">Bütün icazələr</span> : x.permissions.length ? x.permissions.map((p) => <span key={p} className="tag">{PERMISSIONS.find((q) => q.id === p)?.label}</span>) : <span className="hint">Yalnız baxış</span>}</div></td>
               <td data-l="Status">{x.active ? <span className="tag sold">Aktiv</span> : <span className="tag">Deaktiv</span>}{x.digestEmail && <><br /><span className="hint">Səhər xülasəsi e-poçtla</span></>}{x.escalations && <><br /><span className="hint">Gecikən təsdiqlər e-poçtla</span></>}</td>
-              <td data-l="">{manage && x.id !== me.id && <button className="btn sm ghost" onClick={() => openEdit(x)}>Düzəliş</button>}</td>
+              <td data-l="">{manage && <button className="btn sm ghost" onClick={() => openEdit(x)}>{x.id === me.id ? 'Profilim' : 'Düzəliş'}</button>}</td>
             </tr>
           ))}</tbody></table></div>
       )}
@@ -766,7 +767,8 @@ function Users({ me }: { me: AdminMe }) {
           <h2 style={{ fontSize: 22 }}>{edit === 'new' ? 'Yeni istifadəçi' : edit.name}</h2>
           <label className="field">Ad Soyad<input name="name" required minLength={2} defaultValue={edit !== 'new' ? edit.name : ''} /></label>
           {edit === 'new' && <label className="field">Korporativ e-poçt (Microsoft 365)<input name="email" type="email" required placeholder="ad.soyad@groupmotors.az" /></label>}
-          <label className="field">Rol<select value={role} onChange={(e) => setRole(e.target.value as AdminMe['role'])}>
+          {edit !== 'new' && edit.id === me.id && <p className="hint">Öz hesabınızın rolunu və statusunu dəyişə bilməzsiniz. Bunu başqa super admin edə bilər.</p>}
+          <label className="field">Rol<select value={role} disabled={edit !== 'new' && edit.id === me.id} onChange={(e) => setRole(e.target.value as AdminMe['role'])}>
             <option value="ACCOUNT_MANAGER">Account menecer (seçilmiş icazələr)</option>
             {me.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">Super admin (bütün icazələr)</option>}
           </select></label>
@@ -778,7 +780,7 @@ function Users({ me }: { me: AdminMe }) {
           </fieldset>}
           <label className="chk"><input type="checkbox" name="digestEmail" defaultChecked={edit !== 'new' && edit.digestEmail} /><span>Səhər xülasəsi e-poçtla<small>Hər gün saat 09:00-da stok köhnəlməsi xülasəsi bu ünvana göndərilir</small></span></label>
           <label className="chk"><input type="checkbox" name="escalations" defaultChecked={edit !== 'new' && edit.escalations} /><span>Gecikən təsdiqlər (rəhbərlik)<small>Rezerv 8 saatdan çox təsdiqsiz qalanda e-poçt və Teams bildirişi alır</small></span></label>
-          {edit !== 'new' && <label className="chk"><input type="checkbox" name="active" defaultChecked={edit.active} /><span>Aktiv<small>Deaktiv edilən istifadəçinin sessiyaları dərhal bağlanır</small></span></label>}
+          {edit !== 'new' && edit.id !== me.id && <label className="chk"><input type="checkbox" name="active" defaultChecked={edit.active} /><span>Aktiv<small>Deaktiv edilən istifadəçinin sessiyaları dərhal bağlanır</small></span></label>}
           <div className="acts"><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Ləğv et</button><button className="btn">Saxla</button></div>
         </form>}
       </Modal>
