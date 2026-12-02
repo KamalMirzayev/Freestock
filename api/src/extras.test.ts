@@ -112,3 +112,12 @@ describe('automatic limit for risky dealers', () => {
   it('drops to 1 × 24h after 3 failures and conversion under 40%', async () => expect(await svc.limitsFor(dealer, tx(failing), now)).toMatchObject({ max: 1, hours: 24, restricted: true, risky: true, failed: 3 }));
   it('an admin exemption keeps the normal limit', async () => expect(await svc.limitsFor({ ...dealer, riskExempt: true }, tx(failing), now)).toMatchObject({ max: 2, restricted: false, risky: true }));
 });
+
+describe('config', () => {
+  it('treats empty optional values as not set', async () => {
+    const { loadConfig } = await import('./common/config');
+    const cfg = loadConfig({ ...process.env, NODE_ENV: 'test', MAIL_SENDER: '', TEAMS_WEBHOOK_URL: '' } as NodeJS.ProcessEnv);
+    expect(cfg.MAIL_SENDER).toBeUndefined();
+    expect(cfg.TEAMS_WEBHOOK_URL).toBeUndefined();
+  });
+});

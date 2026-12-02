@@ -40,7 +40,8 @@ const schema = z.object({
 export type AppConfig = z.infer<typeof schema>;
 
 export function loadConfig(env = process.env): AppConfig {
-  const cfg = schema.parse(env);
+  // An empty value in .env ("MAIL_SENDER=") means "not set", not an invalid e-mail or URL.
+  const cfg = schema.parse(Object.fromEntries(Object.entries(env).filter(([, v]) => v !== '')));
   if (cfg.NODE_ENV === 'production') {
     if (cfg.ADMIN_DEV_LOGIN) throw new Error('ADMIN_DEV_LOGIN must be false in production');
     if (!cfg.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
