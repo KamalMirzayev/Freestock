@@ -25,7 +25,7 @@
 - Tək sessiya: hər istifadəçinin (diler və admin) eyni anda yalnız bir aktiv sessiyası olur. Yeni giriş köhnə sessiyanı dərhal bağlayır, köhnə cihazda "Hesabınıza başqa cihazdan daxil olundu" bildirişi çıxır.
 - Diler kataloqu: marka, model, il, rəng, diler qiyməti, endirimli, yeni, seçilmişlər üzrə filtr; 5 sıralama; 10-a qədər saxlanmış axtarış (diler hesabında saxlanır, hər cihazda görünür).
 - "Yeni" və "Qiymət düşdü" nişanları və son girişdən bəri xülasə (əvvəlki girişin vaxtına görə).
-- Diler panelində AZ / RU / EN dil seçimi (giriş, kataloq, təklif, server mesajları). Admin paneli azərbaycanca qalır. SMS-lər azərbaycanca.
+- Diler və admin panelində AZ / RU / EN dil seçimi (giriş, kataloq, təklif, server mesajları; admin tərcümələri web/src/lib/i18n-admin.ts). SMS-lər azərbaycanca.
 - Ehtiyat növbə: başqa dilerin rezervindəki maşına növbəyə yazılmaq (bir maşına 5, bir dilerə 3 növbə). Rezerv ləğv edilsə, vaxtı bitsə və ya rədd olunsa, maşın növbədəki ilk uyğun dilerə avtomatik rezerv olunur, SMS gedir. Satış təsdiqlənəndə növbə silinir.
 - Riskli diler limiti: son 30 gündə 3+ rezerv satışsız bitib və çevrilmə 40%-dən aşağıdırsa, limit avtomatik 1 rezerv × 24 saata enir, nəticə yaxşılaşanda özü bərpa olunur. Admin dileri istisna edə bilər.
 - Diler göstəriciləri: bu ay və son 90 gün üzrə öz rəqəmləri anonim ortalama ilə (digər dilerlərin adı və rəqəmi göstərilmir).

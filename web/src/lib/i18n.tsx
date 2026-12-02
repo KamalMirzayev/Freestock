@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { ADMIN_D, ADMIN_PATTERNS } from './i18n-admin';
 
 /**
  * Dealer-side translations. Azerbaijani is the source language and the key: t('Çıxış') returns the
  * Russian or English text, or the Azerbaijani text when no translation exists. {name} placeholders
- * are filled from the second argument. The admin panel always stays in Azerbaijani.
+ * are filled from the second argument. Admin panel texts live in i18n-admin.ts.
  */
 export type Lang = 'az' | 'ru' | 'en';
 export const LANGS: { id: Lang; label: string }[] = [{ id: 'az', label: 'AZ' }, { id: 'ru', label: 'RU' }, { id: 'en', label: 'EN' }];
@@ -13,7 +14,7 @@ const read = (): Lang => { try { const v = localStorage.getItem(KEY); return v =
 let current: Lang = read();
 const subs = new Set<() => void>();
 
-export const lang = (): Lang => (typeof location !== 'undefined' && location.pathname.startsWith('/admin') ? 'az' : current);
+export const lang = (): Lang => current;
 export function setLang(l: Lang) {
   current = l;
   try { localStorage.setItem(KEY, l); } catch { /* storage unavailable: language lasts for this page only */ }
@@ -29,15 +30,16 @@ const fill = (s: string, v?: Vars) => (v ? s.replace(/\{(\w+)\}/g, (m, k: string
 
 export function t(s: string, v?: Vars): string {
   const l = lang();
-  return fill(l === 'az' ? s : (D[s]?.[l === 'ru' ? 0 : 1] ?? s), v);
+  return fill(l === 'az' ? s : ((D[s] ?? ADMIN_D[s])?.[l === 'ru' ? 0 : 1] ?? s), v);
 }
 
 /** Server error messages: exact phrases first, then the ones that carry numbers. */
 export function tServer(msg: string): string {
   const l = lang();
   if (l === 'az' || !msg) return msg;
-  if (D[msg]) return D[msg][l === 'ru' ? 0 : 1];
-  for (const [re, ru, en] of PATTERNS) { const m = msg.match(re); if (m) return m.slice(1).reduce((s, x, i) => s.replace(`$${i + 1}`, x), l === 'ru' ? ru : en); }
+  const hit = D[msg] ?? ADMIN_D[msg];
+  if (hit) return hit[l === 'ru' ? 0 : 1];
+  for (const [re, ru, en] of [...PATTERNS, ...ADMIN_PATTERNS]) { const m = msg.match(re); if (m) return m.slice(1).reduce((s, x, i) => s.replace(`$${i + 1}`, x), l === 'ru' ? ru : en); }
   return msg;
 }
 

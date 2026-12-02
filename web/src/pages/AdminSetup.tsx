@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brand, Spinner } from '../components/ui';
+import { LangSwitch, t, useLang } from '../lib/i18n';
 import { api } from '../lib/api';
 
 /**
@@ -8,6 +9,7 @@ import { api } from '../lib/api';
  * allows the current IP and signs in, so Microsoft 365 and the rest can be set up in "Parametrlər".
  */
 export default function AdminSetup() {
+  useLang();
   const nav = useNavigate();
   const [token] = useState(() => location.hash.slice(1));
   const [info, setInfo] = useState<{ ip: string; ipAllowed: boolean; ipUsable: boolean } | null>(null);
@@ -16,7 +18,7 @@ export default function AdminSetup() {
 
   useEffect(() => {
     history.replaceState(null, '', location.pathname); // keep the link out of the address bar and history
-    if (!token) { setErr('Quraşdırma linki tam deyil. Serverdəki linki bütöv açın.'); return; }
+    if (!token) { setErr(t('Quraşdırma linki tam deyil. Serverdəki linki bütöv açın.')); return; }
     api.post<{ ip: string; ipAllowed: boolean; ipUsable: boolean }>('/setup/check', { token }).then(setInfo).catch((e) => setErr((e as Error).message));
   }, [token]);
 
@@ -31,22 +33,23 @@ export default function AdminSetup() {
   return (
     <div className="auth pad">
       <div className="acard">
-        <Brand sub="Free Stock · admin paneli" />
-        <h1>İlk quraşdırma</h1>
+        <div className="acorner"><LangSwitch /></div>
+        <Brand sub={t('Free Stock · admin paneli')} />
+        <h1>{t('İlk quraşdırma')}</h1>
         {err && <div className="err" role="alert">{err}</div>}
         {!info && !err && <Spinner />}
         {info && (
           <form onSubmit={submit} style={{ display: 'grid', gap: 10 }}>
-            <p className="hint" style={{ fontSize: 15 }}>Super admin hesabını yaradın. Sonra "Parametrlər" bölməsində SMS, Microsoft 365, e-poçt və Teams-i qurun.</p>
-            <label>Ad, soyad<input name="name" required minLength={2} maxLength={120} autoComplete="name" /></label>
-            <label>Korporativ e-poçt<input name="email" type="email" required autoComplete="email" placeholder="ad.soyad@groupmotors.az" /></label>
-            <p className="hint">Microsoft 365 qurulandan sonra bu e-poçtun hesabı ilə daxil olacaqsınız.</p>
+            <p className="hint" style={{ fontSize: 15 }}>{t('Super admin hesabını yaradın. Sonra "Parametrlər" bölməsində SMS, Microsoft 365, e-poçt və Teams-i qurun.')}</p>
+            <label>{t('Ad, soyad')}<input name="name" required minLength={2} maxLength={120} autoComplete="name" /></label>
+            <label>{t('Korporativ e-poçt')}<input name="email" type="email" required autoComplete="email" placeholder={t('ad.soyad@groupmotors.az')} /></label>
+            <p className="hint">{t('Microsoft 365 qurulandan sonra bu e-poçtun hesabı ilə daxil olacaqsınız.')}</p>
             <div className="demo">
-              Hazırkı IP ünvanınız: <b className="mono">{info.ip}</b>.{' '}
-              {info.ipAllowed ? 'Bu ünvan artıq icazəli siyahıdadır.' : info.ipUsable ? 'Admin panelinə giriş üçün icazəli siyahıya əlavə olunacaq.' : 'Bu daxili ünvandır, real IP görünmür. Proksi ayarını yoxlayın.'}
+              {t('Hazırkı IP ünvanınız:')}{' '}<b className="mono">{info.ip}</b>.{' '}
+              {info.ipAllowed ? t('Bu ünvan artıq icazəli siyahıdadır.') : info.ipUsable ? t('Admin panelinə giriş üçün icazəli siyahıya əlavə olunacaq.') : t('Bu daxili ünvandır, real IP görünmür. Proksi ayarını yoxlayın.')}
             </div>
-            <button className="btn" disabled={busy || (!info.ipAllowed && !info.ipUsable)}>Yarat və daxil ol</button>
-            <p className="hint">Link yalnız bir dəfə işləyir.</p>
+            <button className="btn" disabled={busy || (!info.ipAllowed && !info.ipUsable)}>{t('Yarat və daxil ol')}</button>
+            <p className="hint">{t('Link yalnız bir dəfə işləyir.')}</p>
           </form>
         )}
       </div>
