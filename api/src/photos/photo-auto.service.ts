@@ -212,7 +212,15 @@ export class PhotoAutoService implements OnApplicationBootstrap {
     const rows = await this.db.modelPhoto.findMany({ where: { source: 'AUTO' }, select: { brand: true, model: true, year: true, sourceUrl: true } });
     let done = 0;
     for (const r of rows) {
-      try { if (await this.fill(r.brand, r.model, r.year, { by: 'Avtomatik (yeniləndi)', force: true })) done++; } catch (e) { this.log.warn(`refresh ${r.brand} ${r.model} ${r.year} failed: ${(e as Error).message}`); }
+      try {
+        if (await this.fill(r.brand, r.model, r.year, { by: 'Avtomatik (yeniləndi)', force: true })) done++;
+        else {
+          // Nothing passes the current rules (e.g. no same-year photo): an older generation is worse than none.
+          const [brandKey, modelKey] = photoKey(r.brand, r.model).split('|');
+          await this.db.modelPhoto.deleteMany({ where: { brandKey, modelKey, year: r.year, source: 'AUTO' } });
+          this.log.log(`refresh ${r.brand} ${r.model} ${r.year}: no photo passes, removed`);
+        }
+      } catch (e) { this.log.warn(`refresh ${r.brand} ${r.model} ${r.year} failed: ${(e as Error).message}`); }
       await new Promise((res) => setTimeout(res, 1000));
     }
     return { total: rows.length, done };
