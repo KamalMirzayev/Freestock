@@ -212,7 +212,7 @@ export default function DealerHome({ voen }: { voen: string }) {
               <span>{t('{n} maşın', { n: tb.cars.length })}{!tb.open && t(' · donmuş, açmaq üçün: {x}', { x: unlockText(tb.unlock).toLowerCase() })}</span>
             </div>
             {tb.cars.length ? (
-              <Paged items={tb.cars} size={24} resetKey={JSON.stringify(f)}>{(cars) => <div className="grid">{cars.map((c, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} /> : <Card key={c.id} c={c} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
+              <Paged items={groupCars(tb.cars)} size={24} resetKey={JSON.stringify(f)}>{(items) => <div className="grid">{items.map(({ c, count }, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} count={count} /> : <Card key={c.id} c={c} count={count} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
             ) : <div className="empty">{Object.keys(f).length ? t('Bu bölmədə filtrə uyğun maşın yoxdur') : t('Bu bölmədə uyğun maşın yoxdur')}</div>}
           </section>
         ))}
@@ -271,7 +271,7 @@ function Heart({ on }: { on: boolean }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 5 6.3 5c2 0 3.2 1.1 3.9 2.2h3.6C14.5 6.1 15.7 5 17.7 5 21 5 22.8 8.3 21.2 11.4 19 15.6 12 20 12 20z" /></svg>;
 }
 
-function Card({ c, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: OpenCar; full: boolean; busy: boolean; onReserve: () => void; onFav: () => void; cmp: boolean; onCmp: () => void; onQueue: () => void }) {
+function Card({ c, count = 1, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: OpenCar; count?: number; full: boolean; busy: boolean; onReserve: () => void; onFav: () => void; cmp: boolean; onCmp: () => void; onQueue: () => void }) {
   return (
     <article className="car">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
@@ -284,8 +284,9 @@ function Card({ c, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: Ope
       <CarPhoto c={c} />
       <h3>{c.model}</h3>
       {c.trim && <div className="trim">{c.trim}</div>}
-      <div className="meta">{[placeLabel(c.location ?? ''), c.color === '—' ? '' : t(c.color), c.mileageKm ? `${c.mileageKm} km` : '', `VIN …${c.vinTail}`].filter(Boolean).join(' · ')}</div>
+      <div className="meta">{[placeLabel(c.location ?? ''), c.color === '—' ? '' : t(c.color), c.mileageKm ? `${c.mileageKm} km` : '', count > 1 ? '' : `VIN …${c.vinTail}`].filter(Boolean).join(' · ')}</div>
       <div className="slot">
+        {count > 1 && <span className="tag qty" title={t('Eyni maşından bir neçə ədəd var. Rezerv edəndə biri sizə ayrılır.')}>{t('{n} ədəd', { n: count })}</span>}
         {c.status === 'RESERVED_BY_ME' && c.reservationExpiresAt && <span className="tag res">{t('Rezervinizdə · {l} qalıb', { l: left(c.reservationExpiresAt) })}</span>}
         {c.status === 'RESERVED' && <span className="tag">{t('Başqa diler tərəfindən rezerv olunub')}{c.queue?.length ? t(' · növbədə {n}', { n: c.queue.length }) : ''}</span>}
         {c.condition === 'DAMAGED' && <span className="tag dmg">{t('Zədəli')}</span>}
@@ -439,7 +440,29 @@ function PriceTable({ c, compact }: { c: OpenCar; compact?: boolean }) {
   );
 }
 
-function Frozen({ c, tier }: { c: LockedCar; tier: TierBlock }) {
+/**
+ * Identical available cars (same model, trim, year, colour, place, condition and prices) are shown as one
+ * card with a count. The oldest one represents the group, so a reservation takes the car longest in stock.
+ * Reserved cars and favourites stay on their own cards.
+ */
+function groupCars(cars: (OpenCar | LockedCar)[]): { c: OpenCar | LockedCar; count: number }[] {
+  const out: { c: OpenCar | LockedCar; count: number }[] = [];
+  const at = new Map<string, number>();
+  for (const c of cars) {
+    const key = 'locked' in c
+      ? `L|${c.brand}|${c.model}|${c.trim}|${c.year}|${c.color}`
+      : c.status === 'AVAILABLE' && !c.favorite
+        ? `A|${c.brand}|${c.model}|${c.trim}|${c.year}|${c.color}|${c.location ?? ''}|${c.condition ?? ''}|${c.price}|${c.promo1Price}|${c.promo2Price}|${c.previousPromo2Price ?? ''}`
+        : null;
+    const i = key ? at.get(key) : undefined;
+    if (i === undefined) { if (key) at.set(key, out.length); out.push({ c, count: 1 }); continue; }
+    out[i].count++;
+    if (c.age > out[i].c.age) out[i] = { c, count: out[i].count };
+  }
+  return out;
+}
+
+function Frozen({ c, tier, count = 1 }: { c: LockedCar; tier: TierBlock; count?: number }) {
   return (
     <article className="car frozen" aria-label={t('Kilidli: {x}', { x: `${c.brand} ${c.model}` })}>
       <div style={{ display: 'flex', justifyContent: 'space-between' }}><span className="meta">{c.brand} · {c.year}</span><span className="age">{t('{n} gün', { n: c.age })}</span></div>
@@ -447,7 +470,7 @@ function Frozen({ c, tier }: { c: LockedCar; tier: TierBlock }) {
       <h3>{c.model}</h3>
       {c.trim && <div className="trim">{c.trim}</div>}
       <div className="meta">{t(c.color)}</div>
-      <div className="slot" />
+      <div className="slot">{count > 1 && <span className="tag qty">{t('{n} ədəd', { n: count })}</span>}</div>
       <div className="row"><span className="price">••• ₼</span></div>
       <div className="lockov"><LockIcon /><span>{t('Kilidli')}</span><span style={{ fontWeight: 400, fontSize: 13 }}>{unlockText(tier.unlock)}</span></div>
     </article>

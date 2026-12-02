@@ -70,6 +70,8 @@ const PATTERNS: [RegExp, string, string][] = [
 
 // [ru, en] keyed by the Azerbaijani text.
 const D: Record<string, [string, string]> = {
+  "{n} ədəd": ["{n} шт.", "{n} units"],
+  "Eyni maşından bir neçə ədəd var. Rezerv edəndə biri sizə ayrılır.": ["Таких машин несколько. При резерве за вами закрепляется одна из них.", "Several identical cars. Reserving assigns one of them to you."],
   "Səhifələr": ["Страницы", "Pages"],
   "Əvvəlki": ["Назад", "Previous"],
   "Növbəti": ["Далее", "Next"],
