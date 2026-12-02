@@ -33,7 +33,7 @@ export function takenYear(title: string, meta: string): number | undefined {
 }
 
 /** Higher is better; null = unusable. Pure so it can be unit tested. */
-export function scoreCandidate(c: Candidate, brand: string, model: string, year: number): number | null {
+export function scoreCandidate(c: Candidate, brand: string, model: string, year: number, gen: Generation | undefined = generationOf(brand, model)): number | null {
   if (!LICENCE_OK.test(c.licence)) return null;
   const t = c.title.replace(/\.(jpe?g|png|webp|tiff?)$/i, '').replace(/_/g, ' ');
   if (BAD_WORDS.test(t)) return null;
@@ -49,16 +49,28 @@ export function scoreCandidate(c: Candidate, brand: string, model: string, year:
   // Same model year only: the title names the year, or the photo was taken around it (a launch car the
   // year before counts) and the title names no other year. Undated photos are skipped: they are
   // too often an older generation.
-  const years = [...stripDates(t).matchAll(/\b(19|20)\d{2}\b/g)].map((m) => Number(m[0]));
+  const years = titleYears(t);
+  if (gen?.exclude?.test(t)) return null;
+  // Known generation: its code in the title (Camry XV80, Prado J250) proves it is the current car,
+  // even when the photo was taken a year or two before the model year.
+  const genOk = !!gen && (gen.require.test(t) || years.some((y) => y >= gen.since && y <= year + 1));
   const titled = years.includes(year);
-  const takenOk = !!c.taken && c.taken >= year - 1 && c.taken <= year + 1 && years.every((y) => Math.abs(y - year) <= 1);
-  if (!titled && !takenOk) return null;
+  const takenOk = !gen?.strict && !!c.taken && c.taken >= year - 1 && c.taken <= year + 1 && years.every((y) => Math.abs(y - year) <= 1);
+  if (!titled && !takenOk && !genOk) return null;
+  if (gen?.strict && !genOk) return null;
   if (titled) score += 6;
   if (takenOk) score += 4;
+  if (genOk) score += 6;
   if (GOOD_WORDS.test(t)) score += 3;
   if (/\bfront\b/i.test(t) && /\b(left|right)\b/i.test(t)) score += 2;
   score += Math.min(2, c.width / 2000);
   return score;
+}
+
+/** Model years in a title: 2026, and the short form '26 ("Mazda CX-5 L AWD '26"). Photo dates are ignored. */
+export function titleYears(t: string): number[] {
+  const s = stripDates(t);
+  return [...[...s.matchAll(/\b(19|20)\d{2}\b/g)].map((m) => Number(m[0])), ...[...s.matchAll(/['’](\d{2})\b/g)].map((m) => 2000 + Number(m[1]))];
 }
 
 /** Same car under other names on Commons (market names, "New"/"EV" words that photo titles rarely carry). */
@@ -66,11 +78,33 @@ const ALIASES: Record<string, string[]> = {
   'byd|yuan up': ['Atto 2'],
   'byd|sealion 6': ['Seal U', 'Song Plus'],
   'mitsubishi|l200': ['Triton'],
+  'toyota|prado': ['Land Cruiser Prado', 'Land Cruiser 250'],
+  'toyota|land cruiser prado': ['Land Cruiser 250'],
 };
+const baseName = (model: string) => model.replace(/\b(new|yeni)\b/gi, ' ').replace(/\b(ev|bev|dm-?i|phev|hev)\b/gi, ' ').replace(/\s+/g, ' ').trim();
 export function searchNames(brand: string, model: string): string[] {
-  const base = model.replace(/\b(new|yeni)\b/gi, ' ').replace(/\b(ev|bev|dm-?i|phev|hev)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const base = baseName(model);
   const key = `${brand.toLowerCase()}|${base.toLowerCase()}`;
-  return [...new Set([model.trim(), base, ...(ALIASES[key] ?? [])].filter(Boolean))];
+  // Mazda writes "CX-5" where stock files say "CX5" (and the other way round).
+  const cx = /^cx-?(\d+)$/i.exec(base);
+  const cxNames = cx ? [`CX-${cx[1]}`, `CX${cx[1]}`] : [];
+  return [...new Set([model.trim(), base, ...cxNames, ...(ALIASES[key] ?? [])].filter(Boolean))];
+}
+
+/**
+ * Current generation of models whose older generations look alike on photos. `require`: the generation's
+ * code in a title proves the photo shows it; `since`: a title year from then on also does; `exclude`:
+ * older generations' codes. `strict`: the photo date alone is not enough (old cars are still photographed).
+ */
+interface Generation { since: number; require: RegExp; exclude?: RegExp; strict?: boolean }
+const GENERATIONS: Record<string, Generation> = {
+  'toyota|prado': { since: 2024, require: /\b(j ?250|250 series|land cruiser 250|lc ?250)\b/i, exclude: /\b(j ?90|j ?95|j ?120|j ?150|kdj|vzj|grj|trj|kzj|lc ?150)\b/i, strict: true },
+  'toyota|land cruiser prado': { since: 2024, require: /\b(j ?250|250 series|land cruiser 250|lc ?250)\b/i, exclude: /\b(j ?90|j ?95|j ?120|j ?150|kdj|vzj|grj|trj|kzj|lc ?150)\b/i, strict: true },
+  'toyota|land cruiser 250': { since: 2024, require: /\b250\b/i, exclude: /\b(j ?150|j ?120)\b/i },
+  'toyota|camry': { since: 2025, require: /\bxv ?80\b/i, exclude: /\b(xv ?70|xv ?50|xv ?40|xv ?30)\b/i, strict: true },
+};
+export function generationOf(brand: string, model: string): Generation | undefined {
+  return GENERATIONS[`${brand.toLowerCase()}|${baseName(model).toLowerCase()}`];
 }
 
 @Injectable()
@@ -127,7 +161,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
       for (const c of await this.openverse(`${brand} ${name} ${year}`).catch(() => [] as Candidate[])) if (!exclude.includes(c.page) && !seen.has(c.page)) seen.set(c.page, { c, name });
     }
     return [...seen.values()]
-      .map(({ c, name }) => ({ c, s: scoreCandidate(c, brand, name, year) }))
+      .map(({ c, name }) => ({ c, s: scoreCandidate(c, brand, name, year, generationOf(brand, model) ?? generationOf(brand, name)) }))
       .filter((x): x is { c: Candidate; s: number } => x.s !== null)
       .sort((a, b) => b.s - a.s)
       .map((x) => ({ ...x.c, score: x.s }));

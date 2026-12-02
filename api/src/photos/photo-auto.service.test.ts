@@ -66,7 +66,28 @@ describe('model generation', () => {
     expect(takenYear('x.jpg', '2019:05:01 10:00:00')).toBe(2019);
     expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg', taken: 2017 }, 'Toyota', 'Land Cruiser Prado', 2026)).toBeNull();
     expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado 2018 front.jpg' }, 'Toyota', 'Land Cruiser Prado', 2026)).toBeNull();
-    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg', taken: 2025 }, 'Toyota', 'Land Cruiser Prado', 2026)).not.toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota RAV4 front.jpg', taken: 2025 }, 'Toyota', 'RAV4', 2026)).not.toBeNull();
     expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg' }, 'Toyota', 'Land Cruiser Prado', 2026)).toBeNull();
+  });
+});
+
+describe('names and generations', () => {
+  const base = { url: 'u', width: 3000, height: 2000, licence: 'CC BY-SA 4.0', artist: 'a', page: 'p' };
+  it('finds Mazda CX-5 written as CX5, and reads short years', async () => {
+    const { searchNames, scoreCandidate, titleYears } = await import('./photo-auto.service');
+    expect(searchNames('Mazda', 'CX5')).toEqual(['CX5', 'CX-5']);
+    expect(titleYears("Mazda CX-5 L AWD '26 front")).toContain(2026);
+    expect(scoreCandidate({ ...base, title: "Mazda CX-5 L AWD '26 front.jpg" }, 'Mazda', 'CX-5', 2026)).not.toBeNull();
+  });
+  it('keeps the current Prado and Camry generation only', async () => {
+    const { searchNames, scoreCandidate, generationOf } = await import('./photo-auto.service');
+    expect(searchNames('Toyota', 'Prado')).toEqual(['Prado', 'Land Cruiser Prado', 'Land Cruiser 250']);
+    const prado = generationOf('Toyota', 'Prado');
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser 250 front 2024.jpg', taken: 2024 }, 'Toyota', 'Land Cruiser 250', 2026, prado)).not.toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado J150 front.jpg', taken: 2026 }, 'Toyota', 'Land Cruiser Prado', 2026, prado)).toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Land Cruiser Prado front.jpg', taken: 2026 }, 'Toyota', 'Land Cruiser Prado', 2026, prado)).toBeNull();
+    expect(scoreCandidate({ ...base, title: 'TOYOTA CAMRY (XV80) China (41).jpg', taken: 2024 }, 'Toyota', 'Camry', 2026)).not.toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Camry XV70 front.jpg', taken: 2026 }, 'Toyota', 'Camry', 2026)).toBeNull();
+    expect(scoreCandidate({ ...base, title: 'Toyota Camry front.jpg', taken: 2026 }, 'Toyota', 'Camry', 2026)).toBeNull();
   });
 });
