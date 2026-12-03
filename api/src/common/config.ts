@@ -39,6 +39,7 @@ const schema = z.object({
   MAIL_SENDER: z.string().email().optional(),
   /** Optional Teams channel webhook (Workflows "post to channel when a webhook request is received"). */
   TEAMS_WEBHOOK_URL: z.string().url().startsWith('https://').optional(),
+  ARZOOM_CREDIT_URL: z.string().url().startsWith('https://').optional(),
   /** Currency of the stock file's prices; USD prices are converted to manats at import. The panel setting wins. */
   STOCK_CURRENCY: z.enum(['AZN', 'USD']).default('USD'),
   /** USD → AZN rate used when the panel has none yet (the daily Central Bank rate replaces it). */

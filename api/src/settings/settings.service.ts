@@ -21,6 +21,7 @@ export const SETTINGS = {
   'stock.currency': { secret: false, env: 'STOCK_CURRENCY', check: z.enum(['AZN', 'USD'], 'Valyuta AZN və ya USD olmalıdır') },
   'fx.usdAzn': { secret: false, env: 'FX_USD_AZN', check: z.string().trim().regex(/^\d{1,2}(\.\d{1,4})?$/, 'Kurs rəqəm olmalıdır, məs. 1.7').refine((v) => Number(v) >= 0.5 && Number(v) <= 10, 'Kurs 0.5 ilə 10 arasında olmalıdır') },
   'fx.auto': { secret: false, env: 'FX_AUTO', check: z.enum(['on', 'off']) },
+  'arzoom.creditUrl': { secret: false, env: 'ARZOOM_CREDIT_URL', check: z.string().trim().url('Arzoom ünvanı düzgün deyil').startsWith('https://', 'Arzoom ünvanı https ilə başlamalıdır').max(300) },
   'teams.webhookUrl': { secret: true, env: 'TEAMS_WEBHOOK_URL', check: z.string().trim().url('Teams ünvanı düzgün deyil').startsWith('https://', 'Teams ünvanı https ilə başlamalıdır').max(2000) },
 } as const;
 export type SettingKey = keyof typeof SETTINGS;

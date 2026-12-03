@@ -6,7 +6,7 @@ export interface OpenCar { id: string; brand: string; model: string; trim: strin
 export interface LockedCar { brand: string; model: string; trim: string; year: number; color: string; age: number; locked: true; photoUrl: string | null; photoUrls?: string[] }
 export interface TierBlock { id: TierId; minAge: number; maxAge: number | null; unlock: { count: number; fromAge: number } | null; open: boolean; cars: (OpenCar | LockedCar)[] }
 export interface Catalog {
-  dealer: { id: string; name: string }; period: string; progress: Progress; monthSales: number;
+  dealer: { id: string; name: string }; credit: { url: string; partner: string } | null; period: string; progress: Progress; monthSales: number;
   nextUnlock: { tier: TierId; fromAge: number; need: number; have: number; remaining: number } | null;
   target: number | null; favorites: number; waitlist: number; queued: number; maxQueue: number; lastVisit: string | null;
   limits: { max: number; hours: number; restricted: boolean; failed: number; conversion: number | null; windowDays: number };

@@ -1097,6 +1097,10 @@ function Settings({ goNetwork }: { goNetwork: () => void }) {
           <TestButton label={t('Test bildirişi göndər')} run={() => api.post('/admin/settings/test-teams')} />
         </SettingsSection>
 
+        <SettingsSection title={t('Arzoom kredit müraciəti')} data={data} onSaved={setData}
+          intro='Diler kabinetində hər maşının kartında "Kredit müraciəti" düyməsi görünür və Arzoom-un müraciət səhifəsini açır. Maşının markası, modeli, ili, qiyməti və dilerin VÖEN-i (partner kodu freestock-VÖEN) linkə əlavə olunur. Ünvan yazılana qədər düymə görünmür.'
+          fields={[{ key: 'arzoom.creditUrl', label: t('Müraciət səhifəsinin ünvanı'), placeholder: 'https://lizinq.arzoomavto.az/' }]} />
+
         <SettingsSection title={t('Valyuta və kurs')} data={data} onSaved={setData}
           intro="Stok faylındakı qiymətlərin valyutası. Dollar seçiləndə qiymətlər yükləmə anında aşağıdakı kursla manata çevrilir; dilerlər və hesabatlar manatla görür. Avtomatik rejimdə kurs hər səhər 09:05-də Mərkəzi Bankdan götürülür."
           fields={[

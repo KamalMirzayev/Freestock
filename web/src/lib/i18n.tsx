@@ -92,6 +92,7 @@ const D: Record<string, [string, string]> = {
   'Gözləmə siyahısı': ['Лист ожидания', 'Waitlist'],
   'Tarixçə': ['История', 'History'],
   'Sifarişlərim': ['Мои заказы', 'My orders'],
+  'Kredit müraciəti': ['Заявка на кредит', 'Credit application'],
   'Xüsusi sifarişlər ({n})': ['Спецзаказы ({n})', 'Special orders ({n})'],
   'Xüsusi sifarişiniz yoxdur': ['У вас нет спецзаказов', 'You have no special orders'],
   'Sifariş': ['Заказ', 'Order'],

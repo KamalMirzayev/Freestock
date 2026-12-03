@@ -212,7 +212,7 @@ export default function DealerHome({ voen }: { voen: string }) {
               <span>{t('{n} maşın', { n: tb.cars.length })}{!tb.open && t(' · donmuş, açmaq üçün: {x}', { x: unlockText(tb.unlock).toLowerCase() })}</span>
             </div>
             {tb.cars.length ? (
-              <Paged items={groupCars(tb.cars)} size={12} resetKey={JSON.stringify(f)}>{(items) => <div className="grid">{items.map(({ c, count }, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} count={count} /> : <Card key={c.id} c={c} count={count} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
+              <Paged items={groupCars(tb.cars)} size={12} resetKey={JSON.stringify(f)}>{(items) => <div className="grid">{items.map(({ c, count }, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} count={count} /> : <Card key={c.id} c={c} count={count} credit={cat.credit} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
             ) : <div className="empty">{Object.keys(f).length ? t('Bu bölmədə filtrə uyğun maşın yoxdur') : t('Bu bölmədə uyğun maşın yoxdur')}</div>}
           </section>
         ))}
@@ -271,7 +271,11 @@ function Heart({ on }: { on: boolean }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 5 6.3 5c2 0 3.2 1.1 3.9 2.2h3.6C14.5 6.1 15.7 5 17.7 5 21 5 22.8 8.3 21.2 11.4 19 15.6 12 20 12 20z" /></svg>;
 }
 
-function Card({ c, count = 1, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: OpenCar; count?: number; full: boolean; busy: boolean; onReserve: () => void; onFav: () => void; cmp: boolean; onCmp: () => void; onQueue: () => void }) {
+/** Link to Arzoom's credit application with the car and the dealer (as partner code) filled in. */
+const creditHref = (cr: { url: string; partner: string }, c: OpenCar) =>
+  `${cr.url.replace(/[?#].*$/, '')}?${new URLSearchParams({ partner: cr.partner, brand: c.brand, model: c.model, ...(c.trim && { trim: c.trim }), year: String(c.year), price: String(Math.round(c.price)) })}`;
+
+function Card({ c, count = 1, credit, full, busy, onReserve, onFav, cmp, onCmp, onQueue }: { c: OpenCar; count?: number; credit?: { url: string; partner: string } | null; full: boolean; busy: boolean; onReserve: () => void; onFav: () => void; cmp: boolean; onCmp: () => void; onQueue: () => void }) {
   return (
     <article className="car">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
@@ -305,6 +309,7 @@ function Card({ c, count = 1, full, busy, onReserve, onFav, cmp, onCmp, onQueue 
       <div className="cardx">
         <label className="chkx"><input type="checkbox" checked={cmp} onChange={onCmp} /> {t('Müqayisə')}</label>
         <a className="linkb" href={`/offer/${c.id}`} target="_blank" rel="noopener">{t('Müştəri təklifi (PDF)')}</a>
+        {credit && <a className="linkb" href={creditHref(credit, c)} target="_blank" rel="noopener noreferrer">{t('Kredit müraciəti')}</a>}
       </div>
     </article>
   );

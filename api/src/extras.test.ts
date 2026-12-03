@@ -99,7 +99,7 @@ describe('daily summary e-mail', () => {
 });
 
 describe('automatic limit for risky dealers', () => {
-  const svc = new FreeStockService(null as never, null as never, null as never, null as never, null as never);
+  const svc = new FreeStockService(null as never, null as never, null as never, null as never, null as never, null as never);
   const now = new Date('2026-12-01T12:00:00Z');
   const r = (status: string, daysAgo: number) => {
     const createdAt = new Date(now.getTime() - daysAgo * 86_400_000);

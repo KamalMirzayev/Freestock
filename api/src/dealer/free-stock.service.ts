@@ -9,6 +9,7 @@ import { ageInDays, arrivalCutoff, bakuDate, periodOf } from '../common/time';
 import { PhotoService } from '../photos/photo.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeProgress, MIN_FREE_STOCK_AGE, nextUnlock, TIERS, tierForAge } from '../tiers/tiers';
+import { SettingsService } from '../settings/settings.service';
 import ExcelJS from 'exceljs';
 import { canonicalBrand } from '../stock/brands';
 import { dealerStats, RISK } from '../reports/reports.service';
@@ -18,7 +19,7 @@ type Tx = Prisma.TransactionClient;
 @Injectable()
 export class FreeStockService {
   private readonly log = new Logger('FreeStock');
-  constructor(private readonly db: PrismaService, private readonly audit: AuditService, private readonly photos: PhotoService, private readonly notify: NotifyService, private readonly sms: SmsService) {}
+  constructor(private readonly db: PrismaService, private readonly audit: AuditService, private readonly photos: PhotoService, private readonly notify: NotifyService, private readonly sms: SmsService, private readonly settings: SettingsService) {}
 
   async progressFor(dealerId: string, tx: Tx = this.db, now = new Date()) {
     const sales = await tx.sale.findMany({ where: { dealerId, period: periodOf(now) }, select: { ageAtSale: true } });
@@ -92,8 +93,11 @@ export class FreeStockService {
         queue: c.status === 'RESERVED' && res?.dealerId !== dealer.id ? { length: c.queue.length, position: c.queue.findIndex((q) => q.dealerId === dealer.id) + 1 || null } : undefined,
       });
     }
+    const creditUrl = await this.settings.get('arzoom.creditUrl');
     return {
       dealer: { id: dealer.id, name: dealer.name },
+      /** Arzoom credit application: a button on every open car; the partner code tells Arzoom which dealer sent it. */
+      credit: creditUrl ? { url: creditUrl, partner: `freestock-${dealer.voen}` } : null,
       period: periodOf(now),
       progress,
       nextUnlock: nextUnlock(progress),
