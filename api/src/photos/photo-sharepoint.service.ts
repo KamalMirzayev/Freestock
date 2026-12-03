@@ -1,3 +1,6 @@
+import { Stats } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,6 +14,7 @@ const MAX_BYTES = 40 * 1024 * 1024;
 const TRIES = 8;
 
 interface Item { id: string; name: string; size?: number; folder?: { childCount: number }; file?: { mimeType?: string }; webUrl?: string; parentReference?: { driveId?: string }; '@microsoft.graph.downloadUrl'?: string }
+interface Node { name: string; dir: boolean; size: number; url?: string; children(): Promise<Node[]>; read(): Promise<Buffer> }
 export interface SpResult { folder: string; model?: string; years?: number[]; photo?: string; status: 'done' | 'kept' | 'no_match' | 'no_photo' | 'failed'; note?: string }
 
 /**
@@ -109,64 +113,96 @@ export class PhotoSharepointService {
     return { started: true };
   }
 
-  /** Imports one photo per model folder. Never replaces a photo an admin uploaded by hand. */
+  /** Imports one photo per model folder of a SharePoint/OneDrive folder. */
   async run(target: { host: string; site: string; path: string }, by: string, onResult?: (r: SpResult) => void) {
     const tok = await this.token();
     const root: Item = await this.graph(tok, `/sites/${target.host}:${target.site}:/drive/root:/${target.path.split('/').map(encodeURIComponent).join('/')}`);
     const driveId = root.parentReference?.driveId;
     if (!driveId || !root.folder) throw new BadRequestException('Link qovluğa aparmır');
+    const node = (it: Item): Node => ({
+      name: it.name, dir: !!it.folder, size: it.size ?? 0, url: it.webUrl,
+      children: async () => (await this.children(tok, driveId, it.id)).map(node),
+      read: () => this.download(it),
+    });
+    return this.importTree(node(root), by, onResult);
+  }
 
+  /** Imports from a directory on the server: model folders (as on SharePoint) or files named after models ("Toyota RAV4.jpg"). */
+  async runLocal(dir: string, by: string, onResult?: (r: SpResult) => void) {
+    const node = (p: string, st: Stats): Node => ({
+      name: basename(p), dir: st.isDirectory(), size: st.size,
+      children: async () => {
+        const names = (await readdir(p)).filter((n) => !n.startsWith('.')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+        return Promise.all(names.map(async (n) => node(join(p, n), await stat(join(p, n)))));
+      },
+      read: () => readFile(p),
+    });
+    const st = await stat(dir).catch(() => null);
+    if (!st?.isDirectory()) throw new BadRequestException(`Qovluq tapılmadı: ${dir}`);
+    return this.importTree(node(dir, st), by, onResult);
+  }
+
+  /** One photo per model: from each model folder, or each file named after a model. Never replaces a hand upload. */
+  private async importTree(root: Node, by: string, onResult?: (r: SpResult) => void) {
+    const isImg = (n: Node) => !n.dir && /\.(jpe?g|png|webp)$/i.test(n.name) && n.size <= MAX_BYTES;
     const groups = await this.db.car.groupBy({ by: ['brand', 'model', 'year'], where: { status: { in: ['AVAILABLE', 'RESERVED'] } } });
     const brandKey = (s: string) => s.replace(/İ/g, 'i').toLowerCase().replace(/[^a-z]/g, '');
     const byBrand = new Map<string, typeof groups>();
     for (const g of groups) byBrand.set(brandKey(g.brand), [...(byBrand.get(brandKey(g.brand)) ?? []), g]);
+    const brandIn = (name: string) => [...byBrand.keys()].find((b) => new RegExp(`\\b${b}\\b`, 'i').test(name.replace(/[_-]/g, ' ')));
 
-    // The link may point at the brands' parent folder, a brand folder, or one model folder.
-    const level = await this.children(tok, driveId, root.id);
-    const brandFolders = level.filter((x) => x.folder && byBrand.has(brandKey(x.name)));
-    const work: { brand: string; folder: Item }[] = [];
+    // Units of work: a model folder (its photos are tried in order), or a single photo named after a model.
+    const work: { brand: string; name: string; files: () => Promise<Node[]> }[] = [];
+    const addLevel = async (items: Node[], brand: string) => {
+      for (const x of items) {
+        if (x.dir) work.push({ brand: brand || brandIn(x.name) || '', name: x.name, files: async () => (await x.children()).filter(isImg) });
+        else if (isImg(x)) work.push({ brand: brand || brandIn(x.name) || '', name: x.name.replace(/\.[a-z]+$/i, '').replace(/\s*\(\d+\)$|[\s_-]+\d+$/, ''), files: async () => [x] });
+      }
+    };
+    const level = await root.children();
+    const brandFolders = level.filter((x) => x.dir && byBrand.has(brandKey(x.name)));
     if (brandFolders.length) {
-      for (const b of brandFolders) for (const f of (await this.children(tok, driveId, b.id)).filter((x) => x.folder)) work.push({ brand: brandKey(b.name), folder: f });
+      for (const b of brandFolders) await addLevel(await b.children(), brandKey(b.name));
+      await addLevel(level.filter((x) => !x.dir), '');
     } else {
-      const parentBrand = [...byBrand.keys()].find((b) => brandKey(root.name).includes(b));
-      for (const f of level.filter((x) => x.folder)) work.push({ brand: parentBrand ?? '', folder: f });
+      await addLevel(level, brandIn(root.name) ?? '');
     }
 
     const used = new Set<string>();
-    for (const { brand, folder } of work) {
-      const cars = brand ? byBrand.get(brand) ?? [] : groups;
-      const models = matchFolder(folder.name, [...new Set(cars.map((c) => c.model))]).filter((m) => !used.has(`${brand}|${normName(m)}`));
-      const push = (r: SpResult) => { this.state.results.push(r); onResult?.(r); };
-      if (!models.length) { push({ folder: folder.name, status: 'no_match' }); continue; }
-      models.forEach((m) => used.add(`${brand}|${normName(m)}`));
+    const push = (r: SpResult) => { this.state.results.push(r); onResult?.(r); };
+    for (const w of work) {
+      const cars = w.brand ? byBrand.get(w.brand) ?? [] : groups;
+      const models = matchFolder(w.name, [...new Set(cars.map((c) => c.model))]).filter((m) => !used.has(`${w.brand}|${normName(m)}`));
+      if (!models.length) { push({ folder: w.name, status: 'no_match' }); continue; }
       const targets = cars.filter((c) => models.includes(c.model));
       const label = `${targets[0].brand} ${models.join(', ')}`;
       const years = [...new Set(targets.map((t) => t.year))].sort();
       try {
-        const files = (await this.children(tok, driveId, folder.id)).filter((x) => x.file && /\.(jpe?g|png|webp)$/i.test(x.name) && (x.size ?? 0) <= MAX_BYTES);
-        if (!files.length) { push({ folder: folder.name, model: label, years, status: 'no_photo' }); continue; }
+        const files = await w.files();
+        if (!files.length) { push({ folder: w.name, model: label, years, status: 'no_photo' }); continue; }
+        models.forEach((m) => used.add(`${w.brand}|${normName(m)}`));
         let data: Uint8Array<ArrayBuffer> | null = null;
-        let picked: Item | null = null;
+        let picked: Node | null = null;
         for (const f of files.slice(0, TRIES)) {
-          try { data = await composeCardImage(await this.download(f), config.IMGPROC_URL, false); picked = f; break; } catch { /* next photo */ }
+          try { data = await composeCardImage(await f.read(), config.IMGPROC_URL, false); picked = f; break; } catch { /* next photo */ }
         }
-        if (!data) { picked = files[0]; data = await composeCardImage(await this.download(files[0]), config.IMGPROC_URL, true); }
+        if (!data) { picked = files[0]; data = await composeCardImage(await files[0].read(), config.IMGPROC_URL, true); }
         let stored = 0;
         for (const t of targets) {
           const [bk, mk] = photoKey(t.brand, t.model).split('|');
           const existing = await this.db.modelPhoto.findUnique({ where: { brandKey_modelKey_year: { brandKey: bk, modelKey: mk, year: t.year } } });
-          // A photo an admin uploaded by hand stays; an earlier import from SharePoint is replaced.
+          // A photo an admin uploaded by hand stays; an earlier Group Motors import is replaced.
           if (existing?.source === 'UPLOAD' && existing.credit !== 'Group Motors') continue;
-          const fields = { data, bytes: data.length, source: 'UPLOAD', credit: 'Group Motors', sourceUrl: picked!.webUrl ?? null, updatedBy: by };
+          const fields = { data, bytes: data.length, source: 'UPLOAD', credit: 'Group Motors', sourceUrl: picked!.url ?? null, updatedBy: by };
           await this.db.modelPhoto.upsert({ where: { brandKey_modelKey_year: { brandKey: bk, modelKey: mk, year: t.year } }, create: { brandKey: bk, modelKey: mk, year: t.year, brand: t.brand, model: t.model, ...fields }, update: fields });
           stored++;
         }
-        push({ folder: folder.name, model: label, years, photo: picked!.name, status: stored ? 'done' : 'kept', note: stored ? undefined : 'əl ilə yüklənmiş şəkil saxlanıldı' });
+        push({ folder: w.name, model: label, years, photo: picked!.name, status: stored ? 'done' : 'kept', note: stored ? undefined : 'əl ilə yüklənmiş şəkil saxlanıldı' });
       } catch (e) {
-        push({ folder: folder.name, model: label, years, status: 'failed', note: (e as Error).message.slice(0, 160) });
+        push({ folder: w.name, model: label, years, status: 'failed', note: (e as Error).message.slice(0, 160) });
       }
     }
-    this.log.log(`SharePoint import: ${this.state.results.filter((r) => r.status === 'done').length} folders imported`);
+    this.log.log(`photo import: ${this.state.results.filter((r) => r.status === 'done').length} models imported`);
     return this.state.results;
   }
 }
