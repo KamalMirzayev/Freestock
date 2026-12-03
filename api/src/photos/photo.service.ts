@@ -4,6 +4,8 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { originalImage } from './photo-auto.service';
 
+/** Photos shown in a card's carousel (the main photo and up to 5 more). */
+const CAROUSEL_MAX = 6;
 export const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 const key = (s: string) => s.replace(/İ/g, 'i').toLowerCase().replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
 export const photoKey = (brand: string, model: string) => `${key(brand)}|${key(model)}`;
@@ -44,7 +46,7 @@ export class PhotoService {
       const opts = byModel.get(photoKey(brand, model));
       if (!opts?.length) return null;
       const o = nearestYear(opts, year);
-      return { url: o.url, urls: o.urls, credit: o.credit };
+      return { url: o.url, urls: o.urls.slice(0, CAROUSEL_MAX), credit: o.credit };
     };
   }
 

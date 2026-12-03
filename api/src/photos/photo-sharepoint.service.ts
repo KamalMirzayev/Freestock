@@ -40,7 +40,7 @@ export function normName(s: string): string {
 /** Folder names that mean a stock model by another name. */
 const FOLDER_ALIASES: Record<string, string> = { lc250: 'prado', landcruiser250: 'prado', landcruiserprado: 'prado', sealiondmi: 'sealion6dmi' };
 /** Carousel photos kept per model besides the main card photo. */
-const GALLERY_MAX = 9;
+const GALLERY_MAX = 5;
 const OLD = /(?<!\p{L})(köhnə|kohne|old|archive|arxiv)(?!\p{L})/iu;
 
 /** Which stock models (normalised) a folder is for: an exact name, else the name without its powertrain if that is unique. */
