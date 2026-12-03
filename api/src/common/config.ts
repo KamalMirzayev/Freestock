@@ -27,6 +27,8 @@ const schema = z.object({
    * allow-list super admins manage in the panel. Keeps a way in if the panel list is misconfigured.
    */
   ADMIN_BOOTSTRAP_CIDRS: z.string().default('127.0.0.1/32'),
+  /** Temporary: lets the admin panel open from any network (sign-in is still required). Turn off again with false. */
+  ADMIN_OPEN: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Development-only admin login without Microsoft 365. Refused when NODE_ENV=production. */
   ADMIN_DEV_LOGIN: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Automatic open-licensed model photos (Wikimedia Commons). */

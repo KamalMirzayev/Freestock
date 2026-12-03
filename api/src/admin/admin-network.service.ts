@@ -36,13 +36,14 @@ export class AdminNetworkService {
   reload() { return this.load(); }
 
   async allows(ip: string) {
+    if (config.ADMIN_OPEN) return true;
     if (!this.matcher || Date.now() - this.loadedAt > 30_000) await this.load();
     return this.matcher!(ip);
   }
 
   async list(ip: string) {
     const rules = await this.db.adminIpRule.findMany({ orderBy: { createdAt: 'asc' } });
-    return { yourIp: ip, bootstrap: this.bootstrap(), rules };
+    return { yourIp: ip, bootstrap: this.bootstrap(), rules, openToAll: config.ADMIN_OPEN };
   }
 
   async add(admin: AdminUser, cidr: string, label: string, ip?: string) {

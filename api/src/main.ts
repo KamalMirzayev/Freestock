@@ -20,5 +20,6 @@ async function bootstrap() {
   app.enableShutdownHooks();
   await app.listen(config.PORT, '0.0.0.0');
   new Logger('Bootstrap').log(`API listening on :${config.PORT} (${config.NODE_ENV})`);
+  if (config.ADMIN_OPEN) new Logger('Bootstrap').warn('ADMIN_OPEN=true: the admin panel is reachable from any network. Set it back to false when done.');
 }
 bootstrap();
