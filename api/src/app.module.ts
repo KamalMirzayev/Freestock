@@ -10,6 +10,7 @@ import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
 import { PhotoService } from './photos/photo.service';
 import { PhotoAutoService } from './photos/photo-auto.service';
+import { PhotoSharepointService } from './photos/photo-sharepoint.service';
 import { AdminNetworkService } from './admin/admin-network.service';
 import { AdminService } from './admin/admin.service';
 import { AnnouncementService } from './admin/announcement.service';
@@ -51,7 +52,7 @@ class HealthController {
     PhotoService, NotifyService, DealerAlertsService, IntegrationService, ApiKeyGuard,
     ReportsService,
     DigestService,
-    PhotoAutoService,
+    PhotoAutoService, PhotoSharepointService,
     PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService, AnnouncementService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },

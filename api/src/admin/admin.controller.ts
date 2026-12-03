@@ -12,6 +12,7 @@ import { AdminNetworkService } from './admin-network.service';
 import { AnnouncementService, Segment, SEGMENTS } from './announcement.service';
 import { PHOTO_MAX_BYTES, PhotoService } from '../photos/photo.service';
 import { PhotoAutoService } from '../photos/photo-auto.service';
+import { PhotoSharepointService } from '../photos/photo-sharepoint.service';
 import { AdminService } from './admin.service';
 
 const phone = z.string().trim().regex(/^\+?994\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Telefon +994 XX XXX XX XX formatında olmalıdır');
@@ -37,7 +38,7 @@ const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active:
 @Controller('admin')
 @UseGuards(InternalNetworkGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService, private readonly photoAuto: PhotoAutoService) {}
+  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService, private readonly photoAuto: PhotoAutoService, private readonly photoSp: PhotoSharepointService) {}
 
   @Get('reservations')
   reservations(@CurrentSession() s: LoadedSession, @Query('status') status = 'ACTIVE') {
@@ -203,6 +204,19 @@ export class AdminController {
     const { brand, model, year } = parse(z.object({ brand: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(80), year: z.coerce.number().int().min(2000).max(2100) }), body);
     return this.photos.upsert(s.admin!, brand, model, year, file.buffer, clientIp(req));
   }
+
+  /** Imports Group Motors' own photos from a SharePoint/OneDrive folder (one per model folder). */
+  @Post('photos/sharepoint')
+  @HttpCode(202)
+  @RequirePermission('STOCK_IMPORT')
+  photoSharepoint(@Body() body: unknown, @CurrentSession() s: LoadedSession) {
+    const { link } = parse(z.object({ link: z.string().trim().url().max(2000) }), body);
+    return this.photoSp.start(link, s.admin!.name);
+  }
+
+  @Get('photos/sharepoint')
+  @RequirePermission('STOCK_IMPORT')
+  photoSharepointStatus() { return this.photoSp.status(); }
 
   @Post('photos/auto')
   @HttpCode(202)

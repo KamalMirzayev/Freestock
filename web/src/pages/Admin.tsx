@@ -627,6 +627,47 @@ function ImportHistory({ me, onClose, onRolledBack }: { me: AdminMe; onClose: ()
 }
 
 // ---------------- Model photos ----------------
+interface SpResult { folder: string; model?: string; years?: number[]; photo?: string; status: 'done' | 'kept' | 'no_match' | 'no_photo' | 'failed'; note?: string }
+interface SpStatus { running: boolean; results: SpResult[]; error?: string }
+/** Imports Group Motors' own photos from a SharePoint/OneDrive folder: one photo per model folder. */
+function SharepointImport({ onDone }: { onDone: () => void }) {
+  const [link, setLink] = useState('');
+  const [st, setSt] = useState<SpStatus | null>(null);
+  const act = useAction();
+  useEffect(() => {
+    let stop = false, timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const s = await api.get<SpStatus>('/admin/photos/sharepoint');
+        if (stop) return;
+        setSt((prev) => { if (prev?.running && !s.running) onDone(); return s; });
+        if (s.running) timer = setTimeout(poll, 4000);
+      } catch { /* not allowed or offline */ }
+    };
+    void poll();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [st?.running, onDone]);
+  const start = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await act(() => api.post('/admin/photos/sharepoint', { link }), t('İdxal başladı. Hər model bir neçə saniyə çəkir.'))) setSt({ running: true, results: [] });
+  };
+  const label: Record<SpResult['status'], string> = { done: t('Yükləndi'), kept: t('Əl ilə yüklənmiş saxlanıldı'), no_match: t('Stokda uyğun model yoxdur'), no_photo: t('Qovluqda foto yoxdur'), failed: t('Alınmadı') };
+  return (
+    <details style={{ marginBottom: 16, padding: 12, border: "1px solid var(--line)", borderRadius: 10, background: "var(--card)" }} open={!!st?.running || !!st?.results.length}>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('Öz fotolarımızı SharePoint-dən götür')}</summary>
+      <p className="hint">{t('Brend və model qovluqları olan SharePoint/OneDrive qovluğunun linkini yapışdırın (məsələn "Turbo.az çəkilişləri"). Hər model qovluğundan bir foto götürülür, fonu silinir və həmin modelin bütün illərinə qoyulur. Əl ilə yüklənmiş şəkillərə toxunulmur.')}</p>
+      <form onSubmit={start} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input className="sel" style={{ flex: 1, minWidth: 240 }} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…sharepoint.com/…" required />
+        <button className="btn" disabled={!!st?.running || !link}>{st?.running ? t('Gedir…') : t('İdxal et')}</button>
+      </form>
+      {st?.error && <p className="hint" style={{ color: 'var(--danger, #c33)' }}>{st.error}</p>}
+      {!!st?.results.length && <ul className="hint" style={{ margin: '10px 0 0', paddingLeft: 18 }}>{st.results.map((r, i) => (
+        <li key={i}><b>{r.folder}</b>{r.model ? ` → ${r.model}${r.years?.length ? ` (${r.years.join(', ')})` : ''}` : ''}: {label[r.status]}{r.note ? ` · ${r.note}` : ''}</li>
+      ))}</ul>}
+    </details>
+  );
+}
+
 /** Scales a photo down to at most 2400 px on the long side (JPEG). Small files are sent unchanged. */
 async function shrinkPhoto(file: File): Promise<Blob> {
   if (file.size <= 3 * 1024 * 1024 || typeof createImageBitmap !== 'function') return file;
@@ -673,6 +714,7 @@ function Photos({ me }: { me: AdminMe }) {
     <>
       <div className="hd"><h2>{t('Model şəkilləri')}</h2>{edit && missing > 0 && <button className="btn" onClick={autoAll}>{t('Çatmayanları avtomatik tap')}</button>}</div>
       <p className="hint" style={{ marginBottom: 16 }}>{t('Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP; böyük orijinal fotolar (60 MB-a qədər) özü kiçildilir, şaquli foto avtomobil görünən hissədən 16:10 kəsilir. Excel ilə gələn yeni model-illər üçün sistem açıq lisenziyalı foto (Wikimedia Commons) avtomatik tapır, fonunu silib vahid fona qoyur. Bəyənmədiyiniz şəkli "Başqa şəkil" ilə dəyişin və ya rəsmi fotonu yükləyin, yüklənmiş foto avtomatik dəyişdirilmir.')}{missing ? <> <b style={{ color: 'var(--acc)' }}>{missing}{' '}{t('model-ildə öz şəkli yoxdur.')}</b></> : null}</p>
+      {edit && <SharepointImport onDone={reload} />}
       {!list ? <Spinner /> : !list.length ? <div className="empty">{t('Stokda model yoxdur')}</div> : (
         <div className="grid">{list.map((r) => {
           const k = `${r.brand}|${r.model}|${r.year}`;
