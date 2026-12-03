@@ -33,6 +33,7 @@ import { SettingsController, SetupController } from './settings/settings.control
 import { SettingsService } from './settings/settings.service';
 import { FxService } from './settings/fx.service';
 import { SetupService } from './settings/setup.service';
+import { OrdersService } from './orders/orders.service';
 
 @Controller('health')
 class HealthController {
@@ -53,7 +54,7 @@ class HealthController {
     ReportsService,
     DigestService,
     PhotoAutoService, PhotoSharepointService,
-    PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService, AnnouncementService,
+    PrismaService, AuditService, SessionService, SmsService, DealerAuthService, FreeStockService, AdminService, StockImportService, AdminNetworkService, AnnouncementService, OrdersService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
   ],

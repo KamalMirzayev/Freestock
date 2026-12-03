@@ -6,11 +6,12 @@ import { LoadedSession } from '../auth/session.service';
 import { clientIp, parse, Req } from '../common/http';
 import { AnnouncementService } from '../admin/announcement.service';
 import { FreeStockService } from './free-stock.service';
+import { OrdersService } from '../orders/orders.service';
 
 @Controller('dealer')
 @UseGuards(DealerGuard)
 export class DealerController {
-  constructor(private readonly svc: FreeStockService, private readonly announcements: AnnouncementService) {}
+  constructor(private readonly svc: FreeStockService, private readonly announcements: AnnouncementService, private readonly orders: OrdersService) {}
 
   @Get('catalog')
   catalog(@CurrentSession() s: LoadedSession) {
@@ -72,6 +73,11 @@ export class DealerController {
   @Delete('waitlist/:id')
   removeWaitlist(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession) {
     return this.svc.removeWaitlist(s.dealer!, id);
+  }
+
+  @Get('orders')
+  orderList(@CurrentSession() s: LoadedSession) {
+    return this.orders.forDealer(s.dealer!);
   }
 
   @Get('history')

@@ -5,7 +5,7 @@ import { api, ApiError, d, dt, left, money, periodLabel, placeLabel } from '../l
 import { AdminMe, Permission, PERMISSIONS, tierLabel, TierId, unlockText } from '../lib/types';
 import { LangSwitch, t, tServer, useLang } from '../lib/i18n';
 
-type Tab = 'res' | 'reports' | 'dealers' | 'stock' | 'photos' | 'news' | 'users' | 'network' | 'integration' | 'settings' | 'audit' | 'rules';
+type Tab = 'res' | 'reports' | 'dealers' | 'stock' | 'orders' | 'photos' | 'news' | 'users' | 'network' | 'integration' | 'settings' | 'audit' | 'rules';
 const can = (me: AdminMe, p: Permission) => me.role === 'SUPER_ADMIN' || me.permissions.includes(p);
 
 /** Loads data and re-loads on demand; redirects to login when the admin session ends. */
@@ -41,6 +41,7 @@ export default function Admin({ me }: { me: AdminMe }) {
     ['reports', t('Analitika'), can(me, 'REPORTS_VIEW')],
     ['dealers', t('Dilerlər'), true],
     ['stock', t('Stok'), true],
+    ['orders', t('Xüsusi sifarişlər'), true],
     ['photos', t('Model şəkilləri'), true],
     ['news', t('Elanlar'), true],
     ['users', t('İstifadəçilər'), true],
@@ -80,6 +81,7 @@ export default function Admin({ me }: { me: AdminMe }) {
         {tab === 'reports' && <Reports />}
         {tab === 'dealers' && <Dealers me={me} />}
         {tab === 'stock' && <Stock me={me} />}
+        {tab === 'orders' && <Orders me={me} />}
         {tab === 'photos' && <Photos me={me} />}
         {tab === 'news' && <News me={me} />}
         {tab === 'users' && <Users me={me} />}
@@ -540,6 +542,60 @@ function Stock({ me }: { me: AdminMe }) {
 
 // ---------------- Price approvals (four-eyes) ----------------
 interface PriceReq { id: string; status: string; createdAt: string; requestedBy: string; requestedById: string; car: { id: string; vin: string; brand: string; model: string; trim: string; year: number; age: number; price: number; promo1Price: number; promo2Price: number }; price: number; promo1Price: number; promo2Price: number; promo3Price: number | null; belowCostBy: number | null }
+
+// ---------------- Special orders (dealers see their own under "Sifarişlərim") ----------------
+interface OrderRow { id: string; orderNo: string; orderDate: string; dealerName: string; dealerVoen: string; brand: string; model: string; trim: string; year: number | null; color: string; vin: string; location: string; status: string; eta: string | null; note: string }
+const ORDER_ST: [string, string][] = [['ORDERED', 'Sifariş verildi'], ['IN_PRODUCTION', 'İstehsalda'], ['IN_TRANSIT', 'Yoldadır'], ['ARRIVED', 'Gəldi'], ['DELIVERED', 'Təhvil verildi'], ['CANCELLED', 'Ləğv edildi']];
+function Orders({ me }: { me: AdminMe }) {
+  const [q, setQ] = useState('');
+  const [list, reload] = useData<OrderRow[]>(`/admin/orders${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  const [result, setResult] = useState<{ added: number; updated: number; errors: { row: number; message: string }[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [del, setDel] = useState<OrderRow | null>(null);
+  const toast = useToast();
+  const act = useAction();
+  const edit = can(me, 'STOCK_IMPORT');
+  const upload = async (file: File) => {
+    const f = new FormData(); f.append('file', file);
+    setBusy(true);
+    try { setResult(await api.upload('/admin/orders/import', f)); reload(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  const patch = async (o: OrderRow, body: Record<string, unknown>) => { if (await act(() => api.patch(`/admin/orders/${o.id}`, body), t('Saxlanıldı'))) reload(); };
+  return (
+    <>
+      {edit && (
+        <div className="rule" style={{ marginBottom: 24, display: 'grid', gap: 10 }}>
+          <h3 style={{ fontSize: 18 }}>{t('Excel ilə xüsusi sifariş yükləmə')}</h3>
+          <p>{t('Fayl stok faylı kimidir:')}{' '}<b>{t('Diler VÖEN, VIN, Brand, Model, Grade, Produc. Year, Color, Location')}</b>{t('. İstəyə bağlı: Sifariş №, Sifariş tarixi, Təxmini gəliş, Sifariş statusu (Sifariş verildi / İstehsalda / Yoldadır / Gəldi / Təhvil verildi / Ləğv edildi), Qeyd. Sifariş № yoxdursa, VIN açar kimi götürülür. Eyni sifariş yenidən yüklənəndə məlumatlar yenilənir. Hər diler yalnız öz VÖEN-inə aid sifarişləri "Sifarişlərim" bölməsində görür.')}</p>
+          <div><label className="btn" style={{ cursor: busy ? 'default' : 'pointer' }}>{busy ? t('Yüklənir…') : t('Excel faylı seç (.xlsx)')}<input type="file" accept=".xlsx" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(f); }} /></label></div>
+          {result && <div className="banner">
+            <b>{result.added}{' '}{t('yeni,')}{' '}{result.updated}{' '}{t('yenilənən')}.</b>
+            {result.errors.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{result.errors.slice(0, 20).map((x, i) => <li key={i}>{x.row ? <>{t('Sətir')}{' '}{x.row}: </> : null}{x.message}</li>)}{result.errors.length > 20 && <li>{t('və daha')}{' '}{result.errors.length - 20}{' '}{t('sətir…')}</li>}</ul>}
+          </div>}
+        </div>
+      )}
+      <div className="filters"><input className="sel" placeholder={t('Sifariş №, VIN, model, diler və ya VÖEN')} value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 260px' }} /></div>
+      {!list ? <Spinner /> : !list.length ? <div className="empty">{t('Xüsusi sifariş yoxdur')}</div> : (
+        <Paged items={list} size={50} resetKey={q}>{(rows) => <div className="scroll"><table className="stack"><thead><tr><th>{t('Sifariş')}</th><th>{t('Diler')}</th><th>{t('Maşın')}</th><th>{t('Status')}</th><th>{t('Təxmini gəliş')}</th><th /></tr></thead>
+          <tbody>{rows.map((o) => <tr key={o.id}>
+            <td className="n" data-l={t('Sifariş')}>{d(o.orderDate)}<br /><span className="hint mono">{o.orderNo}</span></td>
+            <td data-l={t('Diler')}>{o.dealerName}<br /><span className="hint mono">{o.dealerVoen}</span></td>
+            <td data-l={t('Maşın')}>{[o.brand, o.model, o.trim].filter(Boolean).join(' ')}{o.year ? ` · ${o.year}` : ''}{o.color && ` · ${o.color}`}{o.vin && o.vin !== o.orderNo && <><br /><span className="hint mono">{o.vin}</span></>}{o.location && <><br /><span className="hint">{o.location}</span></>}</td>
+            <td data-l={t('Status')}>{edit ? <select className="sel" value={o.status} onChange={(e) => patch(o, { status: e.target.value })} aria-label={t('Status')}>{ORDER_ST.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select> : t(ORDER_ST.find(([k]) => k === o.status)?.[1] ?? o.status)}</td>
+            <td data-l={t('Təxmini gəliş')}>{edit ? <input className="sel" type="date" defaultValue={o.eta?.slice(0, 10) ?? ''} onBlur={(e) => { const v = e.target.value || null; if (v !== (o.eta?.slice(0, 10) ?? null)) patch(o, { eta: v }); }} aria-label={t('Təxmini gəliş')} /> : o.eta ? d(o.eta) : '—'}</td>
+            <td>{edit && <button className="btn sm ghost" onClick={() => setDel(o)}>{t('Sil')}</button>}</td>
+          </tr>)}</tbody></table></div>}</Paged>
+      )}
+      <Modal open={!!del} onClose={() => setDel(null)}>
+        {del && <div className="sheet">
+          <h2 style={{ fontSize: 22 }}>{t('Sifarişi silək?')}</h2>
+          <p>{[del.brand, del.model, del.trim].filter(Boolean).join(' ')} · {del.dealerName} · № {del.orderNo}. {t('Sifariş dilerin "Sifarişlərim" bölməsindən də silinəcək.')}</p>
+          <div className="acts"><button className="btn ghost" onClick={() => setDel(null)}>{t('Ləğv et')}</button><button className="btn" onClick={async () => { if (await act(() => api.del(`/admin/orders/${del.id}`), t('Silindi'))) { setDel(null); reload(); } }}>{t('Sil')}</button></div>
+        </div>}
+      </Modal>
+    </>
+  );
+}
 
 function PriceRequests({ me, list, onDone }: { me: AdminMe; list: PriceReq[]; onDone: () => void }) {
   const act = useAction();

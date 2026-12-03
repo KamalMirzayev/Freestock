@@ -55,7 +55,7 @@ export interface RawRow {
 }
 export interface RowError { row: number; message: string; warning?: boolean }
 
-const text = (v: ExcelJS.CellValue): string => {
+export const text = (v: ExcelJS.CellValue): string => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'object') {
     if (v instanceof Date) return v.toISOString();
@@ -66,7 +66,7 @@ const text = (v: ExcelJS.CellValue): string => {
   return String(v).trim();
 };
 
-function toDate(v: ExcelJS.CellValue): Date | null {
+export function toDate(v: ExcelJS.CellValue): Date | null {
   if (v instanceof Date) return new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
   const s = text(v);
   let m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(s); // 31.08.2026
@@ -80,7 +80,7 @@ function toDate(v: ExcelJS.CellValue): Date | null {
 /** Lower-cases headers safely for Azerbaijani (İ/ı) without breaking Latin I. */
 export const normHeader = (h: string) => h.replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '').replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
 
-const num = (v: ExcelJS.CellValue) => {
+export const num = (v: ExcelJS.CellValue) => {
   const n = Number(text(v).replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 };

@@ -14,6 +14,7 @@ import { PHOTO_MAX_BYTES, PhotoService } from '../photos/photo.service';
 import { PhotoAutoService } from '../photos/photo-auto.service';
 import { PhotoSharepointService } from '../photos/photo-sharepoint.service';
 import { AdminService } from './admin.service';
+import { ORDER_STATUSES, OrdersService } from '../orders/orders.service';
 
 const phone = z.string().trim().regex(/^\+?994\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Telefon +994 XX XXX XX XX formatında olmalıdır');
 const DealerCreate = z.object({
@@ -38,7 +39,7 @@ const AdminUpdate = AdminCreate.omit({ email: true }).partial().extend({ active:
 @Controller('admin')
 @UseGuards(InternalNetworkGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService, private readonly photoAuto: PhotoAutoService, private readonly photoSp: PhotoSharepointService) {}
+  constructor(private readonly svc: AdminService, private readonly importer: StockImportService, private readonly network: AdminNetworkService, private readonly announcements: AnnouncementService, private readonly photos: PhotoService, private readonly photoAuto: PhotoAutoService, private readonly photoSp: PhotoSharepointService, private readonly orders: OrdersService) {}
 
   @Get('reservations')
   reservations(@CurrentSession() s: LoadedSession, @Query('status') status = 'ACTIVE') {
@@ -171,6 +172,38 @@ export class AdminController {
   rollback(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
     if (s.admin!.role !== 'SUPER_ADMIN') throw new ForbiddenException('Yükləməni yalnız super admin geri qaytara bilər');
     return this.importer.rollback(s.admin!, id, clientIp(req));
+  }
+
+  // ---------- Special orders ("Sifarişlərim" for dealers) ----------
+  @Get('orders')
+  orderList(@Query('q') q?: string) {
+    return this.orders.list(q ? parse(z.string().trim().max(50), q) : undefined);
+  }
+
+  @Post('orders/import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: POLICY.importMaxBytes, files: 1 } }))
+  @RequirePermission('STOCK_IMPORT')
+  async orderImport(@UploadedFile() file: Express.Multer.File | undefined, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    if (!file) throw new BadRequestException('Fayl seçilməyib');
+    if (!/\.xlsx$/i.test(file.originalname)) throw new BadRequestException('Yalnız .xlsx faylı qəbul olunur');
+    return this.orders.import(s.admin!, file.originalname, file.buffer, clientIp(req));
+  }
+
+  @Patch('orders/:id')
+  @RequirePermission('STOCK_IMPORT')
+  orderUpdate(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const p = parse(z.object({
+      status: z.enum(ORDER_STATUSES as [string, ...string[]]).optional(),
+      eta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      note: z.string().trim().max(300).optional(),
+    }).strict(), body);
+    return this.orders.update(s.admin!, id, p as Parameters<OrdersService['update']>[2], clientIp(req));
+  }
+
+  @Delete('orders/:id')
+  @RequirePermission('STOCK_IMPORT')
+  orderDelete(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.orders.remove(s.admin!, id, clientIp(req));
   }
 
   @Get('price-requests')

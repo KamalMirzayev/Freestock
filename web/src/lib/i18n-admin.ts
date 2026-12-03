@@ -1,5 +1,13 @@
 // Admin panel translations: [ru, en] keyed by the Azerbaijani text (see i18n.tsx).
 export const ADMIN_D: Record<string, [string, string]> = {
+  'Xüsusi sifarişlər': ['Спецзаказы', 'Special orders'],
+  'Excel ilə xüsusi sifariş yükləmə': ['Загрузка спецзаказов из Excel', 'Upload special orders from Excel'],
+  'Fayl stok faylı kimidir:': ['Файл как файл стока:', 'Same layout as the stock file:'],
+  'Diler VÖEN, VIN, Brand, Model, Grade, Produc. Year, Color, Location': ['Diler VÖEN, VIN, Brand, Model, Grade, Produc. Year, Color, Location', 'Diler VÖEN, VIN, Brand, Model, Grade, Produc. Year, Color, Location'],
+  'Sifariş №, VIN, model, diler və ya VÖEN': ['№ заказа, VIN, модель, дилер или VÖEN', 'Order no., VIN, model, dealer or VÖEN'],
+  'Xüsusi sifariş yoxdur': ['Спецзаказов нет', 'No special orders'],
+  'Sifarişi silək?': ['Удалить заказ?', 'Delete the order?'],
+  'Sifariş dilerin "Sifarişlərim" bölməsindən də silinəcək.': ['Заказ исчезнет и из раздела «Мои заказы» дилера.', 'It also disappears from the dealer\'s "My orders".'],
   "Group Motors korporativ Microsoft 365 hesabınızla və ya e-poçt və parolla daxil olun.": ["Войдите через корпоративный Microsoft 365 Group Motors или по e-mail и паролю.", "Sign in with your Group Motors Microsoft 365 account or with e-mail and password."],
   "E-poçt və parolunuzla daxil olun.": ["Войдите по e-mail и паролю.", "Sign in with your e-mail and password."],
   "və ya": ["или", "or"],

@@ -98,7 +98,7 @@ export default function DealerHome({ voen }: { voen: string }) {
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {cat && <button className="btn sm ghost" onClick={openNews} aria-label={t('Elanlar')}>{t('Elanlar')}{cat.unreadAnnouncements ? <span className="badge">{cat.unreadAnnouncements}</span> : null}</button>}
           {cat && <button className="btn sm ghost" onClick={() => setWaitOpen(true)}>{t('Gözləmə siyahısı')}{cat.waitlist ? <span className="badge" style={{ background: 'var(--ink)' }}>{cat.waitlist}</span> : null}</button>}
-          {cat && <button className="btn sm ghost" onClick={() => setHistOpen(true)}>{t('Tarixçə')}</button>}
+          {cat && <button className="btn sm ghost" onClick={() => setHistOpen(true)}>{t('Sifarişlərim')}</button>}
           <button className="btn sm ghost" onClick={() => setPwOpen(true)}>{t('Parolu dəyiş')}</button>
           <button className="btn sm ghost" onClick={logout}>{t('Çıxış')}</button>
           <LangSwitch />
@@ -335,21 +335,32 @@ interface Hist {
   sales: { soldAt: string; car: string; year: number; vin: string; ageAtSale: number; dealerPrice: number }[];
   reservations: { createdAt: string; car: string; year: number; vin: string; status: string; note: string | null }[];
 }
+interface MyOrder { id: string; orderNo: string; orderDate: string; brand: string; model: string; trim: string; year: number | null; color: string; vin: string; location: string; status: string; statusLabel: string; eta: string | null; note: string }
+const OST: Record<string, string> = { ORDERED: 'tag', IN_PRODUCTION: 'tag', IN_TRANSIT: 'tag res', ARRIVED: 'tag sold', DELIVERED: 'tag sold', CANCELLED: 'tag' };
 const RST: Record<string, [string, string]> = { ACTIVE: ['Aktiv', 'tag res'], APPROVED: ['Satıldı', 'tag sold'], REJECTED: ['Rədd edildi', 'tag'], EXPIRED: ['Vaxtı bitdi', 'tag'], CANCELLED: ['Ləğv etdiniz', 'tag'] };
 
 function History({ onClose }: { onClose: () => void }) {
   const [h, setH] = useState<Hist | null>(null);
-  const [tab, setTab] = useState<'stats' | 'sales' | 'res'>('stats');
+  const [tab, setTab] = useState<'orders' | 'stats' | 'sales' | 'res'>('orders');
+  const [orders, setOrders] = useState<MyOrder[] | null>(null);
   const [st, setSt] = useState<StatsData | null>(null);
   const toast = useToast();
-  useEffect(() => { api.get<Hist>('/dealer/history').then(setH).catch((e) => toast((e as Error).message)); api.get<StatsData>('/dealer/stats').then(setSt).catch(() => undefined); }, [toast]);
+  useEffect(() => { api.get<Hist>('/dealer/history').then(setH).catch((e) => toast((e as Error).message)); api.get<StatsData>('/dealer/stats').then(setSt).catch(() => undefined); api.get<MyOrder[]>('/dealer/orders').then(setOrders).catch(() => setOrders([])); }, [toast]);
   return (
     <div className="sheet">
-      <div className="hd" style={{ margin: 0 }}><h2 style={{ fontSize: 24 }}>{t('Satış və rezerv tarixçəsi')}</h2><a className="btn sm" href="/api/dealer/history/export" download>{t('Excel-ə çıxar')}</a></div>
+      <div className="hd" style={{ margin: 0 }}><h2 style={{ fontSize: 24 }}>{t('Sifarişlərim')}</h2><a className="btn sm" href="/api/dealer/history/export" download>{t('Excel-ə çıxar')}</a></div>
       {!h ? <Spinner /> : <>
         <div className="kpis" style={{ margin: 0 }}>{h.months.slice(0, 4).map((m) => <div key={m.period} className="kpi"><b>{m.sold}</b><span>{periodLabel(m.period)} · {money(m.value)} · {t('{n} rezerv', { n: m.reservations })}</span></div>)}{!h.months.length && <p className="hint">{t('Son 12 ayda aktivlik yoxdur.')}</p>}</div>
-        <div className="seg" role="tablist" style={{ alignSelf: 'start' }}><button aria-pressed={tab === 'stats'} onClick={() => setTab('stats')}>{t('Göstəricilərim')}</button><button aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>{t('Satışlar ({n})', { n: h.sales.length })}</button><button aria-pressed={tab === 'res'} onClick={() => setTab('res')}>{t('Rezervlər ({n})', { n: h.reservations.length })}</button></div>
-        {tab === 'stats' ? (st ? <Stats s={st} /> : <Spinner />) : tab === 'sales' ? (!h.sales.length ? <div className="empty">{t('Satış yoxdur')}</div> : (
+        <div className="seg" role="tablist" style={{ alignSelf: 'start' }}><button aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}>{t('Xüsusi sifarişlər ({n})', { n: orders?.length ?? 0 })}</button><button aria-pressed={tab === 'stats'} onClick={() => setTab('stats')}>{t('Göstəricilərim')}</button><button aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>{t('Satışlar ({n})', { n: h.sales.length })}</button><button aria-pressed={tab === 'res'} onClick={() => setTab('res')}>{t('Rezervlər ({n})', { n: h.reservations.length })}</button></div>
+        {tab === 'orders' ? (!orders ? <Spinner /> : !orders.length ? <div className="empty">{t('Xüsusi sifarişiniz yoxdur')}</div> : (
+          <div className="scroll"><table className="stack"><thead><tr><th>{t('Sifariş')}</th><th>{t('Maşın')}</th><th>{t('Status')}</th><th className="n">{t('Təxmini gəliş')}</th></tr></thead>
+            <tbody>{orders.map((o) => <tr key={o.id}>
+              <td className="n" data-l={t('Sifariş')}>{d(o.orderDate)}{o.orderNo !== o.vin && <><br /><span className="hint mono">№ {o.orderNo}</span></>}</td>
+              <td data-l={t('Maşın')}>{[o.brand, o.model, o.trim].filter(Boolean).join(' ')}{o.year ? ` · ${o.year}` : ''}{o.color && ` · ${o.color}`}{o.vin && <><br /><span className="hint mono">{o.vin}</span></>}</td>
+              <td data-l={t('Status')}><span className={OST[o.status] ?? 'tag'}>{t(o.statusLabel)}</span>{o.location && <><br /><span className="hint">{o.location}</span></>}{o.note && <><br /><span className="hint">{o.note}</span></>}</td>
+              <td className="n" data-l={t('Təxmini gəliş')}>{o.eta ? d(o.eta) : '—'}</td>
+            </tr>)}</tbody></table></div>
+        )) : tab === 'stats' ? (st ? <Stats s={st} /> : <Spinner />) : tab === 'sales' ? (!h.sales.length ? <div className="empty">{t('Satış yoxdur')}</div> : (
           <div className="scroll"><table className="stack"><thead><tr><th>{t('Tarix')}</th><th>{t('Maşın')}</th><th className="n">{t('Stokda')}</th><th className="n">{t('Diler qiyməti')}</th></tr></thead>
             <tbody>{h.sales.map((x) => <tr key={x.vin}><td className="n" data-l={t('Tarix')}>{d(x.soldAt)}</td><td data-l={t('Maşın')}>{x.car} · {x.year}<br /><span className="hint mono">{x.vin}</span></td><td className="n" data-l={t('Stokda')}>{t('{n} gün', { n: x.ageAtSale })}</td><td className="n" data-l={t('Qiymət')}>{money(x.dealerPrice)}</td></tr>)}</tbody></table></div>
         )) : (!h.reservations.length ? <div className="empty">{t('Rezerv yoxdur')}</div> : (

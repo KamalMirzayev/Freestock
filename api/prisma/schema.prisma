@@ -52,6 +52,16 @@ enum SessionScope {
   PASSWORD_CHANGE
 }
 
+/** Progress of a dealer's special (factory) order. */
+enum OrderStatus {
+  ORDERED
+  IN_PRODUCTION
+  IN_TRANSIT
+  ARRIVED
+  DELIVERED
+  CANCELLED
+}
+
 enum ImportMode {
   FULL
   DAILY
@@ -120,6 +130,7 @@ model Dealer {
   favorites     Favorite[]
   waitlist      WaitlistEntry[]
   queue         QueueEntry[]
+  orders        SpecialOrder[]
 }
 
 model Car {
@@ -476,4 +487,30 @@ model Setting {
   value       String
   updatedById String?
   updatedAt   DateTime @updatedAt
+}
+
+/** A car a dealer ordered specially (not from free stock). Loaded from the orders Excel by admins; dealers see their own under "Sifarişlərim". */
+model SpecialOrder {
+  id        String      @id @default(uuid())
+  /** Order number from the file, or the VIN when the file has none; the key a re-upload updates by. */
+  orderNo   String      @unique
+  dealerId  String
+  dealer    Dealer      @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  orderDate DateTime    @db.Date
+  brand     String
+  model     String
+  trim      String      @default("")
+  year      Int?
+  color     String      @default("")
+  vin       String      @default("")
+  /** Where the car is now, as in the file (e.g. "Yolda", "GIT Alat"). */
+  location  String      @default("")
+  status    OrderStatus @default(ORDERED)
+  /** Expected arrival date, when known. */
+  eta       DateTime?   @db.Date
+  note      String      @default("")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([dealerId, orderDate])
 }
