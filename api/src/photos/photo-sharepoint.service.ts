@@ -2,11 +2,9 @@ import { Stats } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import sharp from 'sharp';
-import { composeCardImage } from './photo-auto.service';
+import { originalImage as galleryImage } from './photo-auto.service';
 import { photoKey } from './photo.service';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -43,11 +41,6 @@ export function normName(s: string): string {
 const FOLDER_ALIASES: Record<string, string> = { lc250: 'prado', landcruiser250: 'prado', landcruiserprado: 'prado', sealiondmi: 'sealion6dmi' };
 /** Carousel photos kept per model besides the main card photo. */
 const GALLERY_MAX = 9;
-/** A carousel photo: upright, at most 1600×1000, WebP. */
-export async function galleryImage(src: Buffer): Promise<Uint8Array<ArrayBuffer>> {
-  const b = await sharp(src, { limitInputPixels: 120_000_000 }).rotate().resize({ width: 1600, height: 1000, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-  return new Uint8Array(b);
-}
 const OLD = /(?<!\p{L})(köhnə|kohne|old|archive|arxiv)(?!\p{L})/iu;
 
 /** Which stock models (normalised) a folder is for: an exact name, else the name without its powertrain if that is unique. */
@@ -216,13 +209,14 @@ export class PhotoSharepointService {
         const files = await w.files();
         if (!files.length) { push({ folder: w.name, model: label, years, status: 'no_photo' }); continue; }
         models.forEach((m) => used.add(`${w.brand}|${normName(m)}`));
+        // Our own photos stay as photographed (no background removal): the first readable one is the card photo.
         let data: Uint8Array<ArrayBuffer> | null = null;
         let picked: Node | null = null;
         for (const f of files.slice(0, TRIES)) {
-          try { data = await composeCardImage(await f.read(), config.IMGPROC_URL, false); picked = f; break; } catch { /* next photo */ }
+          try { data = await galleryImage(await f.read()); picked = f; break; } catch { /* unreadable: next photo */ }
         }
-        if (!data) { picked = files[0]; data = await composeCardImage(await files[0].read(), config.IMGPROC_URL, true); }
-        // The rest of the folder becomes the card's carousel, shown as photographed (no cut-out).
+        if (!data || !picked) throw new Error('şəkillər oxunmadı');
+        // The rest of the folder becomes the card's carousel.
         const gallery: Uint8Array<ArrayBuffer>[] = [];
         for (const f of files) {
           if (gallery.length >= GALLERY_MAX) break;

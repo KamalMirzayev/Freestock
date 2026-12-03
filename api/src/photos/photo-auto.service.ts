@@ -295,6 +295,12 @@ export class PhotoAutoService implements OnApplicationBootstrap {
  * Card image: background removed (via rembg when available), trimmed to the car, centred on a
  * light uniform background with a soft shadow, 1280x800 WebP.
  */
+/** One of our own photos as photographed: upright, at most 1600×1000, WebP, metadata (EXIF/GPS) stripped. */
+export async function originalImage(src: Buffer): Promise<Uint8Array<ArrayBuffer>> {
+  const b = await sharp(src, { limitInputPixels: 120_000_000 }).rotate().resize({ width: 1600, height: 1000, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+  return new Uint8Array(b);
+}
+
 export async function composeCardImage(src: Buffer, imgprocUrl?: string, allowPlain = true): Promise<Uint8Array<ArrayBuffer>> {
   const W = 1600, H = 1000;
   const base = await sharp(src, { limitInputPixels: 120_000_000 }).rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer();

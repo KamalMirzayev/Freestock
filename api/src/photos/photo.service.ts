@@ -1,9 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AdminUser } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
-import { composeCardImage } from './photo-auto.service';
+import { originalImage } from './photo-auto.service';
 
 export const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 const key = (s: string) => s.replace(/İ/g, 'i').toLowerCase().replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
@@ -81,10 +80,9 @@ export class PhotoService {
     if (!isRasterImage(buf)) throw new BadRequestException('Yalnız JPG, PNG və ya WebP şəkil qəbul olunur');
     let data: Uint8Array<ArrayBuffer>;
     try {
-      // Same look as the automatic photos: the car is cut out and placed whole on the uniform card
-      // background. If the cut-out fails, the whole photo is shown over a blurred copy (never cropped).
-      // Re-encoding also strips metadata (EXIF/GPS) and neutralises crafted files.
-      data = await composeCardImage(buf, config.IMGPROC_URL, false).catch(() => composeCardImage(buf, undefined, true));
+      // Uploaded photos are our own: kept as photographed (no background removal). Re-encoding strips
+      // metadata (EXIF/GPS) and neutralises crafted files.
+      data = await originalImage(buf);
     } catch {
       throw new BadRequestException('Şəkil oxunmadı');
     }
