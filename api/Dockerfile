@@ -11,7 +11,8 @@ RUN npm run build && npm run build:seed && npm prune --omit=dev
 
 FROM node:22-bookworm-slim
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+# fonts-dejavu-core: the photo watermark is drawn as SVG text and needs a font with Azerbaijani letters.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
