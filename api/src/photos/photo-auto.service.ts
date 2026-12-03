@@ -320,7 +320,7 @@ export async function composeCardImage(src: Buffer, imgprocUrl?: string, allowPl
     if (ratio < 1.4 || ratio > 3.4) { if (!allowPlain) throw new Error('messy cut-out'); cut = null; }
   }
   if (cut) {
-    const car = await sharp(cut).trim({ threshold: 10 }).resize({ width: Math.round(W * 0.96), height: Math.round(H * 0.88), fit: 'inside' }).png().toBuffer();
+    const car = await sharp(cut).trim({ threshold: 10 }).resize({ width: Math.round(W * 0.9), height: Math.round(H * 0.8), fit: 'inside' }).png().toBuffer();
     const m = await sharp(car).metadata();
     const cw = m.width!, ch = m.height!;
     const left = Math.round((W - cw) / 2), top = Math.round(Math.min(H * 0.53 - ch / 2, H - ch - 14));

@@ -33,6 +33,7 @@ export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: s
       onTouchEnd={n > 1 ? (e) => { const s = touch.current; touch.current = null; if (s == null) return; const dx = e.changedTouches[0].clientX - s; if (Math.abs(dx) > 40) setI(at + (dx < 0 ? 1 : -1)); } : undefined}>
       {n
         ? <>
+            <div className="pbg" style={{ backgroundImage: `url("${urls[at]}")` }} aria-hidden="true" />
             <img key={urls[at]} src={urls[at]} alt={`${c.brand} ${c.model}${n > 1 ? ` (${at + 1}/${n})` : ''}`} loading="lazy" decoding="async" onError={() => setBad(new Set(bad).add(urls[at]))} />
             {n > 1 && <>
               <button type="button" className="pnav prev" aria-label="‹" onClick={go(-1)}>‹</button>
