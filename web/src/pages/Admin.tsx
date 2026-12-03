@@ -126,7 +126,7 @@ function DigestView({ d: g, onStock, onRes, onClose }: { d: Digest; onStock: () 
       <div className="kpis" style={{ margin: 0 }}>{g.byTier.map((tq) => <div key={tq.tier} className="kpi"><b>{tq.count}</b><span>{tierLabel(tq.tier)} · {money(tq.value)}</span></div>)}</div>
       {g.over.some((o) => o.count) && <div className="banner">{t('Uzun müddət satılmayan:')}{' '}{g.over.filter((o) => o.count).map((o) => t('{a}+ gün: {n} maşın', { a: o.age, n: o.count })).join(' · ')}</div>}
       {nothing && <p style={{ margin: 0 }}>{since[0].toUpperCase() + since.slice(1)}{' '}{t('bölmələr arasında dəyişiklik olmayıb.')}</p>}
-      <DigestList title={t('Yeni köhnələnlər: free stock-a düşdü')} hint="30 günü keçdi, dilerlərə 30–49 gün bölməsində göründü." cars={g.newlyFree} />
+      <DigestList title={t('Yeni köhnələnlər: free stock-a düşdü')} hint="30 günü keçdi, dilerlərə 30–50 gün bölməsində göründü." cars={g.newlyFree} />
       <DigestList title={t('Daha köhnə bölməyə keçdi')} hint="Məsələn 89 → 90 gün: indi daha çox dilerə açıqdır." cars={g.olderTier} />
       <DigestList title={t('Kritik yaş həddi')} hint="120, 150 və ya 180 günü keçdi. Qiymət və ya elan barədə qərar verin." cars={g.alerts} tone="red" />
       <DigestList title={t('Ən köhnə 10 açıq maşın')} hint="Hələ heç kim rezerv etməyib." cars={g.oldest} />

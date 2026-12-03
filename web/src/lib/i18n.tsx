@@ -122,9 +122,9 @@ const D: Record<string, [string, string]> = {
   '{n} rezerv': ['резервов: {n}', '{n} reservations'],
   // tiers
   '90+ gün': ['90+ дней', '90+ days'],
-  '70–89 gün': ['70–89 дней', '70–89 days'],
-  '50–69 gün': ['50–69 дней', '50–69 days'],
-  '30–49 gün': ['30–49 дней', '30–49 days'],
+  '70–90 gün': ['70–90 дней', '70–90 days'],
+  '50–70 gün': ['50–70 дней', '50–70 days'],
+  '30–50 gün': ['30–50 дней', '30–50 days'],
   'Bu ay {a}+ gündən {n} maşın sat': ['Продайте в этом месяце {n} маш. со стоком {a}+ дней', 'Sell {n} cars aged {a}+ days this month'],
   'Bütün dilerlər üçün həmişə açıqdır': ['Всегда открыто для всех дилеров', 'Always open to all dealers'],
   // hero

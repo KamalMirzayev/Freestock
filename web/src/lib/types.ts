@@ -29,7 +29,7 @@ export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'REPORTS_VIEW', label: 'Analitika və hesabatlar', hint: 'Satışlar, diler davranışı, Excel çıxarışı' },
   { id: 'AUDIT_VIEW', label: 'Audit jurnalına baxmaq', hint: 'Bütün giriş və əməliyyatlar' },
 ];
-export const TIER_LABEL: Record<TierId, string> = { 90: '90+ gün', 70: '70–89 gün', 50: '50–69 gün', 30: '30–49 gün' };
+export const TIER_LABEL: Record<TierId, string> = { 90: '90+ gün', 70: '70–90 gün', 50: '50–70 gün', 30: '30–50 gün' };
 export const unlockText = (u: { count: number; fromAge: number } | null) => (u ? t('Bu ay {a}+ gündən {n} maşın sat', { a: u.fromAge, n: u.count }) : t('Bütün dilerlər üçün həmişə açıqdır'));
 /** Tier label in the dealer's language (the admin panel always gets Azerbaijani). */
 export const tierLabel = (id: TierId) => t(TIER_LABEL[id]);

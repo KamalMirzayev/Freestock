@@ -101,7 +101,7 @@ export function digestEmailHtml(g: Digest, publicUrl: string) {
 <tr style="text-align:left;color:#666"><th ${td}>Maşın</th><th ${td}>VIN</th><th ${td}>Yaş</th><th ${td}>Qiymət</th></tr>
 ${rows.slice(0, 25).map((c) => `<tr><td ${td}>${e([c.brand, c.model, c.trim].filter(Boolean).join(' '))} ${c.year}</td><td ${td}>${e(c.vin)}</td><td ${td}>${c.age} gün</td><td ${td}>${money(c.price)}</td></tr>`).join('')}
 </table>${rows.length > 25 ? `<p style="color:#666;font-size:13px">və daha ${rows.length - 25} maşın</p>` : ''}` : '';
-  const tiers = g.byTier.map((t) => `<td style="padding:10px;background:#f4f6f5;border-radius:8px;text-align:center"><div style="font-size:12px;color:#666">${t.tier === 90 ? '90+' : `${t.tier}–${t.tier + 9}`} gün</div><div style="font-size:20px;font-weight:700">${t.count}</div><div style="font-size:12px;color:#666">${money(t.value)}</div></td>`).join('<td width="8"></td>');
+  const tiers = g.byTier.map((t) => `<td style="padding:10px;background:#f4f6f5;border-radius:8px;text-align:center"><div style="font-size:12px;color:#666">${t.tier === 90 ? '90+' : `${t.tier}–${t.tier + 20}`} gün</div><div style="font-size:20px;font-weight:700">${t.count}</div><div style="font-size:12px;color:#666">${money(t.value)}</div></td>`).join('<td width="8"></td>');
   const body = `
 <table width="100%" cellpadding="0" cellspacing="0"><tr>${tiers}</tr></table>
 <p style="margin:14px 0 0">Təsdiq gözləyən rezerv: <b>${g.pendingReservations}</b>${g.expiringSoon ? ` · 6 saat ərzində bitir: <b style="color:#F24141">${g.expiringSoon}</b>` : ''}</p>
