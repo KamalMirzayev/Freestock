@@ -1,0 +1,50 @@
+{
+  "name": "freestock-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/main.ts",
+    "test": "vitest run",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "seed": "ts-node --transpile-only prisma/seed.ts",
+    "build:seed": "tsc prisma/seed.ts --outDir dist-seed --module commonjs --target ES2022 --esModuleInterop --skipLibCheck",
+    "seed:prod": "node dist-seed/seed.js"
+  },
+  "dependencies": {
+    "@azure/msal-node": "7.2.3",
+    "@nestjs/common": "11.2.12",
+    "@nestjs/core": "11.2.12",
+    "@nestjs/platform-express": "11.2.12",
+    "@nestjs/schedule": "5.0.1",
+    "@nestjs/throttler": "6.4.0",
+    "@prisma/client": "6.19.3",
+    "argon2": "0.44.0",
+    "cookie-parser": "1.4.7",
+    "exceljs": "4.4.0",
+    "express": "5.2.1",
+    "helmet": "8.1.0",
+    "prisma": "6.19.3",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "1.4.9",
+    "@types/express": "5.0.3",
+    "@types/multer": "2.0.0",
+    "@types/node": "22.18.0",
+    "ts-node": "10.9.2",
+    "ts-node-dev": "2.0.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  },
+  "overrides": {
+    "effect": "3.22.5",
+    "deepmerge-ts": "8.0.2",
+    "uuid": "11.1.1"
+  }
+}

@@ -1,0 +1,393 @@
+<title>Free Stock Portal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: internal dealer + admin tool, in the groupmotors.az house style
+   IDEA the Group Motors showroom: dark glass hero, airy pale-mint floor, hairline rules, red emblem accent
+   PICTURE the four-step unlock ladder as glass cards on the dark band, then stock grouped by tier
+   COLOUR ground #f8fbfa, ink #1e1e1e, grey #a3a3a3, brand red #F24141, dark band #0c0c0c with rgba(255,255,255,.1) glass; frozen tiers get a cool ice tint
+   TYPE site uses LT Superior (licensed); prototype falls back to Inter
+   LAYOUT light top bar with emblem left and pill nav right; dealer: dark band with ladder, then tier sections; admin: tabs + tables. Phone: stacked */
+:root{color-scheme:light dark;
+--bg:light-dark(#f8fbfa,#0c0c0c);--card:light-dark(#ffffff,#161616);--ink:light-dark(#1e1e1e,#f2f2f2);--mute:light-dark(#8a8a8a,#a3a3a3);
+--line:light-dark(rgba(30,30,30,.1),rgba(255,255,255,.12));--panel:light-dark(#f0f4f3,#1b1b1b);--sky:#7fb8d8;
+--ice:light-dark(#eef5f9,#14202a);--iceInk:light-dark(#3c6f8f,#9cc9e4);--acc:#F24141;--accInk:light-dark(#d62f2f,#ff7676);
+--ok:light-dark(#1d7a45,#5fd394);--okBg:light-dark(#e8f5ed,#12301f);--band:#0c0c0c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 "LT Superior",Inter,ui-sans-serif,system-ui,sans-serif;margin:0;overflow-x:clip}
+h1,h2,h3{font-weight:500;letter-spacing:-.015em;line-height:1.1;margin:0}
+button{font:inherit;cursor:pointer}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px;position:sticky;top:0;z-index:5;backdrop-filter:blur(24px)}
+.top .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none}
+.brand svg{width:30px;height:30px;flex:none}
+.brand b{font-weight:700;font-size:17px;letter-spacing:.01em}.brand b span{font-weight:400}
+.brand small{display:block;font-size:11px;color:var(--mute);letter-spacing:.02em;margin-top:1px}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:9999px;padding:3px;margin-left:auto}
+.seg button{border:0;background:none;color:var(--mute);padding:7px 14px;border-radius:9999px;font-weight:500;min-height:36px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sel{font:inherit;font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:40px}
+.hero{background:linear-gradient(var(--band),var(--band)) top/100% 72% no-repeat;color:#fff;padding-block:28px 0}
+.hero h1{font-size:clamp(28px,4vw,44px)}
+.hero p{margin:8px 0 20px;color:#a3a3a3}
+.ladder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.step{border-radius:16px;padding:18px;background:var(--card);color:var(--ink);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.step.locked{background:var(--ice)}
+.step .rng{flex-wrap:wrap;font-size:clamp(20px,2.4vw,26px);font-weight:500;display:flex;align-items:center;gap:8px;justify-content:space-between;letter-spacing:-.015em}
+.step .st{font-size:12px;font-weight:500;padding:3px 9px;border-radius:9999px;white-space:nowrap;letter-spacing:0}
+.st.open{background:var(--okBg);color:var(--ok)}.st.lock{background:color-mix(in srgb,var(--sky) 22%,transparent);color:var(--iceInk)}
+.step .req{font-size:14px;color:var(--mute);min-height:42px}
+.bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden}.bar b{display:block;height:100%;background:var(--acc);border-radius:9px;transition:width .4s}
+.step .cnt{font-size:13px;color:var(--mute);display:flex;justify-content:space-between}
+.note{font-size:13px;color:var(--mute);margin:12px 0 0}
+main{padding-block:24px 56px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tools input{flex:1 1 220px}
+section.tier{margin-top:36px}
+.th{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.th h2{font-size:28px;display:flex;align-items:center;gap:8px}
+.th span{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.car{border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px;position:relative;background:var(--card)}
+.car h3{font-size:18px}
+.pic{height:96px;margin:2px -4px 4px;border-radius:10px;background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 40%,var(--card)));display:grid;place-items:end center;overflow:hidden}
+.pic svg{width:84%;height:auto;margin-bottom:6px}
+.slot{min-height:24px}
+.car .meta{font-size:13px;color:var(--mute)}
+.car .row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:10px}
+.price{font-weight:500;font-size:20px;white-space:nowrap;letter-spacing:-.01em}
+.age{font-size:13px;font-weight:500;white-space:nowrap;color:var(--accInk)}
+.btn{border:0;border-radius:8px;padding:9px 16px;font-weight:500;min-height:40px;background:var(--ink);color:var(--bg);transition:background .15s}
+.btn:hover{background:var(--acc);color:#fff}.btn:focus-visible,.seg button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink)}
+.btn.ghost:hover{border-color:var(--ink);background:none;color:var(--ink)}
+.btn.ok{background:var(--acc);color:#fff}
+.btn.sm{padding:6px 12px;min-height:34px;font-size:14px}
+.tag{font-size:12px;font-weight:500;padding:3px 9px;border-radius:9999px;background:var(--panel);color:var(--mute);white-space:nowrap}
+.tag.res{background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--accInk)}
+.tag.sold{background:var(--okBg);color:var(--ok)}
+.car.frozen{background:var(--ice);border-color:color-mix(in srgb,var(--sky) 30%,transparent)}
+.car.frozen>*:not(.lockov){filter:blur(4px);opacity:.35;user-select:none}
+.lockov{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:4px;color:var(--iceInk);font-weight:500;font-size:14px;text-align:center;padding:10px}
+.lockov svg{width:32px;height:32px}
+.empty{padding:22px;border:1px dashed var(--line);border-radius:16px;color:var(--mute);text-align:center}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:24px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:12px 14px;font-weight:500;color:var(--mute);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.badge{background:var(--acc);color:#fff;border-radius:9999px;font-size:12px;padding:1px 7px;margin-left:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-bottom:24px}
+.kpi{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:16px}.kpi b{display:block;font-size:30px;font-weight:500;letter-spacing:-.02em}.kpi span{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.mini{display:flex;gap:3px}.mini i{width:22px;height:6px;border-radius:4px;background:var(--line)}.mini i.on{background:var(--acc)}
+.dist{display:flex;height:40px;border-radius:8px;overflow:hidden;margin:6px 0 4px}
+.dist div{display:grid;place-items:center;color:#fff;font-weight:500;font-size:13px;white-space:nowrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-bottom:18px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.hd h2{font-size:28px}
+dialog{border:1px solid var(--line);border-radius:24px;padding:0;max-width:min(480px,92vw);width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0003}
+dialog::backdrop{background:rgba(12,12,12,.55);backdrop-filter:blur(8px)}
+dialog form{padding:24px;display:grid;gap:12px}
+dialog label{display:grid;gap:4px;font-size:14px;font-weight:500}
+dialog input,dialog select{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.rule{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:18px}.rule h3{font-size:20px;margin-bottom:6px}
+.rule p{margin:0;color:var(--mute);font-size:14px}
+.ask{margin-top:20px;border-left:2px solid var(--acc);padding:4px 0 4px 14px;font-size:14px}
+.ask li{margin-bottom:4px}
+.auth{min-height:calc(100svh - 62px);display:grid;place-items:center;padding-block:32px;background:radial-gradient(120% 70% at 15% 110%,light-dark(#bdf0de,#0f2a22),transparent 60%),radial-gradient(90% 60% at 95% 105%,light-dark(#b9cdf5,#16223a),transparent 60%),var(--bg)}
+.acard{width:100%;max-width:420px;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(32px);border:1px solid var(--line);border-radius:24px;padding:28px;display:grid;gap:14px}
+.acard h1{font-size:30px}
+.acard label{display:grid;gap:4px;font-size:14px;font-weight:500}
+.acard input{font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.acard input.otp{font:500 26px/1 ui-monospace,Menlo,monospace;letter-spacing:.5em;text-align:center}
+.err{background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--accInk);padding:10px 12px;border-radius:8px;font-size:14px}
+.demo{background:var(--panel);border-radius:8px;padding:12px;font-size:13px;color:var(--mute)}
+.demo b{color:var(--ink);font-family:ui-monospace,Menlo,monospace;font-weight:500}
+.steps3{display:flex;gap:6px}.steps3 i{flex:1;height:3px;border-radius:4px;background:var(--line)}.steps3 i.on{background:var(--acc)}
+.pwl{list-style:none;padding:0;margin:0;display:grid;gap:3px;font-size:13px}.pwl li{color:var(--mute)}.pwl li.ok{color:var(--ok)}.pwl li::before{content:'○ '}.pwl li.ok::before{content:'✓ '}
+.linkb{border:0;background:none;color:var(--ink);font-weight:500;padding:4px 0}
+.linkb::after{content:' ›';color:var(--acc)}
+.linkb:disabled{color:var(--mute);cursor:default}.linkb:disabled::after{content:''}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:9999px;font-weight:500;box-shadow:0 8px 30px #0003;max-width:90vw;z-index:9}
+.sample{font-size:12px;color:var(--mute)}
+.hero .ghostw{color:#fff;border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.1);backdrop-filter:blur(24px)}
+.hero .ghostw:hover{border-color:#fff;color:#fff}
+.hero .sel{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)}
+.hero .sel option{color:#1e1e1e}
+@media(max-width:760px){.ladder{grid-template-columns:repeat(2,minmax(0,1fr))}.seg{margin-left:0}.sample{display:none}}
+@media(max-width:600px){.hero h1{font-size:28px}.step{padding:14px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px}}
+@media(prefers-reduced-motion:reduce){.bar b{transition:none}}
+</style>
+
+<header class="top pad"><div class="wrap">
+  <div class="brand"><svg viewBox="-3 0 148 149" aria-hidden="true"><g fill="#F24141"><path d="M10.5 114C23.5 134 46 148 71.5 148.5C58 147.5 47 140.5 40.5 129.5C29 129.5 17.5 124 10.5 114Z"/><path d="M132 114C119.5 134 97 148 71.5 148.5C84.5 148 96 140.5 102 129.5C114 129.5 125 124 132 114Z"/><path d="M132 34.5C119.5 14 97 0.5 71.5 0C84.5 0.5 96 8 102 19C114 19 125 24.5 132 34.5Z"/><path d="M10.5 34.5C23.5 14 46 0.5 71.5 0C58 0.5 47 8 40.5 19C29 19 17.5 24.5 10.5 34.5Z"/><path d="M134.5 40.5C145.5 61.5 146 88 133.5 110C140 98.5 139 85 133 74C138.5 64 139.5 51.5 134.5 40.5Z"/><path d="M8.5 108C-2.5 87 -3 60.5 9 38.5C3 50 3.5 63.5 10 74C4 84.5 3.5 97 8.5 108Z"/><path d="M71.5 36C74.5 31.5 78.5 27 83.5 24C89.5 20.5 96 19 102 19C109.5 31.5 109 46 102 57C90 57 78.5 63 71.5 74C78.5 59.5 77.5 46.5 71.5 36Z"/><path d="M71.5 112.5C68.5 116.5 65 120.5 60.5 123.5C54.5 127.5 47.5 129.5 40.5 129.5C33.5 117 34 102.5 40.5 91.5C53 91.5 64.5 85 71.5 74C64 88 65 101.5 71.5 112.5Z"/><path d="M21 63C27 59 34 57 40.5 57C47.5 68 59.5 74 71.5 74C65 74 58.5 76 53 79.5C48 82.5 43.5 86.5 40.5 91.5C35.5 91.5 30 90.5 25 88C18.5 84.5 13.5 80 10 74C12.5 70 16.5 66 21 63Z"/><path d="M71 74C64 62.5 52.5 57 40.5 57C33.5 44.5 34 30 40.5 19C46 19 51.5 20 56.5 22.5C63 25.5 68 30.5 71.5 36C64.5 47 64 61.5 71 74Z"/><path d="M102 129.5C96.5 129.5 90.5 128 85 125C79 122 74.5 117.5 71.5 112.5C78.5 101 78.5 86 71.5 74C78 85.5 90 91.5 102 91.5C109.5 104 109 118.5 102 129.5Z"/><path d="M133 74C130 79 126 83 120.5 86.5C115 90 108.5 91.5 102 91.5C95.5 80.5 83.5 74 71.5 74C77.5 74 84 72.5 90 69C95 66 99 61.5 102 57C108 57 114 58.5 119.5 61.5C125 64.5 129.5 69 133 74Z"/></g></svg><div><b>GROUP<span>MOTORS</span></b><small>Free Stock · diler portalı</small></div></div>
+  <span class="sample">Prototip · nümunə məlumatlar</span>
+  <div class="seg" role="group" aria-label="Panel">
+    <button id="r-login" aria-pressed="true">Giriş</button>
+    <button id="r-dealer" aria-pressed="false">Diler paneli</button>
+    <button id="r-admin" aria-pressed="false">Admin paneli</button>
+  </div>
+</div></header>
+
+<div id="view"></div>
+<div class="toast" id="toast" hidden></div>
+
+<dialog id="dlgDealer"><form id="fDealer" method="dialog">
+  <h2 style="font-size:22px">Yeni diler qeydiyyatı</h2>
+  <label>Şirkət adı<input id="d-name" required placeholder="Məs. Xəzər Avto MMC"></label>
+  <label>VÖEN<input id="d-voen" required inputmode="numeric" placeholder="1234567891"></label>
+  <label>Əlaqədar şəxs<input id="d-contact" required></label>
+  <label>Telefon<input id="d-phone" required placeholder="+994 50 555 00 00"></label>
+  <p class="meta" style="margin:0;color:var(--mute);font-size:13px">Giriş adı VÖEN olacaq. Sistem birdəfəlik parol yaradır, SMS OTP bu telefona göndəriləcək.</p>
+  <label>Account menecer<select id="d-am"></select></label>
+  <div class="acts"><button type="button" class="btn ghost" id="dCancel">Ləğv et</button><button class="btn">Qeydiyyatdan keçir</button></div>
+</form></dialog>
+
+<dialog id="dlgPw"><form method="dialog">
+  <h2 style="font-size:22px">Birdəfəlik parol</h2>
+  <p style="margin:0" id="pwFor"></p>
+  <div style="font:600 26px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;background:var(--panel);padding:16px;border-radius:10px;text-align:center" id="pwVal"></div>
+  <p style="margin:0;font-size:13px;color:var(--mute)">Parol yalnız indi göstərilir və 24 saat etibarlıdır. Dilerə ayrıca kanalla (şəxsən və ya zəng) çatdırın. İlk girişdə diler öz parolunu təyin edəcək.</p>
+  <div class="acts"><button class="btn">Bağla</button></div>
+</form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const MONTH='Dekabr 2026';
+const AMS=['Leyla Həsənova','Orxan Məmmədov','Nigar Əliyeva'];
+const TIERS=[
+ {id:90,min:90,max:999,label:'90+ gün',need:null},
+ {id:80,min:80,max:89,label:'80–89 gün',need:{n:1,from:90,txt:'Bu ay 90+ gündən 1 maşın sat'}},
+ {id:70,min:70,max:79,label:'70–79 gün',need:{n:2,from:80,txt:'Bu ay 80+ gündən 2 maşın sat'}},
+ {id:60,min:60,max:69,label:'60–69 gün',need:{n:3,from:70,txt:'Bu ay 70+ gündən 3 maşın sat'}}];
+const MODELS=[['Toyota','Camry 2.5 Hybrid',2025,'Ağ',62000],['Toyota','RAV4 Hybrid',2025,'Boz',71000],['BYD','Song Plus DM-i',2025,'Qara',52000],['Toyota','Land Cruiser 300',2024,'Ağ',178000],['Honda','CR-V e:HEV',2025,'Gümüşü',69000],['Mazda','CX-60 PHEV',2025,'Qırmızı',89000],['Toyota','Hilux Double Cab',2025,'Ağ',68000],['Mitsubishi','Outlander PHEV',2025,'Boz',74000],['Ford','Ranger Wildtrak',2025,'Mavi',72000],['Subaru','Forester e-Boxer',2025,'Yaşıl',61000],['BYD','Seal U DM-i',2025,'Ağ',58000],['Toyota','Prado 250',2025,'Bej',121000],['Mazda','CX-5',2025,'Qara',54000],['Honda','HR-V e:HEV',2025,'Ağ',45000],['Ford','Explorer',2024,'Qara',96000],['Mitsubishi','Pajero Sport',2024,'Gümüşü',63000]];
+const AGES=[134,121,112,104,97,93,91,88,86,84,81,79,77,74,71,69,67,64,62,96,83,72,66,118];
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+let cars=AGES.map((a,i)=>{const m=MODELS[i%MODELS.length];
+ return {id:'C'+(1001+i),brand:m[0],model:m[1],year:m[2],color:m[3],vin:'XW'+Math.floor(rnd()*1e8).toString().padStart(8,'0'),km:Math.floor(rnd()*40)+5,age:a,price:Math.round(m[4]*(1-Math.min(a,130)/1000)/100)*100,status:'free',dealer:null}});
+let dealers=[
+ {id:'D1',name:'Xəzər Avto',voen:'1402233581',contact:'Rəşad Quliyev',phone:'+994 50 555 12 34',am:AMS[0],active:true,pw:'Xezer#Avto2026',temp:false},
+ {id:'D2',name:'Gəncə Motors',voen:'2600144212',contact:'Aysel Nəbiyeva',phone:'+994 55 555 40 11',am:AMS[1],active:true,pw:'Ganja#Motors26',temp:false},
+ {id:'D3',name:'Şimal Auto Trade',voen:'1700982310',contact:'Elvin Kərimov',phone:'+994 70 555 77 08',am:AMS[0],active:true,pw:'Simal#Trade2026',temp:false},
+ {id:'D4',name:'Lənkəran Car',voen:'3100457719',contact:'Fərid Səfərov',phone:'+994 51 555 63 20',am:AMS[2],active:false,pw:'Lenk#Car2026',temp:false},
+ {id:'D5',name:'Bakı Premium Cars',voen:'1500123456',contact:'Səbinə Rzayeva',phone:'+994 77 555 90 45',am:AMS[1],active:true,pw:'K7mQ-2p9x-T4',temp:true}];
+let audit=[['01.12 09:14','Leyla Həsənova','Bakı Premium Cars hesabı yaradıldı, birdəfəlik parol verildi'],['01.12 10:02','Xəzər Avto','Uğurlu giriş (parol + SMS OTP)'],['01.12 10:41','IP 185.12.x.x','VÖEN 2600144212: yanlış parol (2/5)']];
+const now=()=>{const d=new Date();return '01.12 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const log=(who,what)=>audit.unshift([now(),who,what]);
+const rand=(n,abc)=>{const a=new Uint32Array(n);crypto.getRandomValues(a);return [...a].map(x=>abc[x%abc.length]).join('')};
+const genPw=()=>{const r=rand(12,'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789');return r.slice(0,4)+'-'+r.slice(4,8)+'-'+r.slice(8)};
+const mask=ph=>ph.replace(/\d(?=(?:\D*\d){2})/g,(m,i)=>i<8?m:'•');
+let A={step:'login',err:'',fails:{},uid:null,otp:null,exp:0,resendAt:0,otpTries:0};
+let sales=[];
+const sell=(cid,did)=>{const c=cars.find(x=>x.id===cid);c.status='sold';c.dealer=did;sales.push({car:cid,dealer:did,age:c.age,month:MONTH,date:'01.12.2026'})};
+// seed: D2 has sold one 90+ car; D3 has sold three cars incl. 80+ and 70+
+sell('C1001','D2');sell('C1002','D3');sell('C1008','D3');sell('C1012','D3');
+const H=3600000;const reserve=(c,did,t)=>{c.status='reserved';c.dealer=did;c.resAt=t||Date.now()};const MAXRES=2;
+reserve(cars.find(c=>c.id==='C1004'),'D1',Date.now()-30*H);
+reserve(cars.find(c=>c.id==='C1009'),'D2',Date.now()-5*H);
+let lastImport={at:'01.12.2026 09:00',file:'free_stock_2026-12-01.xlsx',added:24,updated:0};
+const left=c=>{const ms=c.resAt+48*H-Date.now();const h=Math.floor(ms/H),m=Math.floor(ms%H/60000);return h+' saat '+m+' dəq'};
+function expire(){cars.forEach(c=>{if(c.status==='reserved'&&Date.now()-c.resAt>48*H){log('Sistem','Rezerv müddəti bitdi: '+c.model);c.status='free';c.dealer=null}})}
+
+let role='login',me='D1',tab='req',q='',stockF='all';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>n.toLocaleString('az-AZ').replace(/,/g,' ')+' ₼';
+const tierOf=a=>TIERS.find(t=>a>=t.min&&a<=t.max);
+const LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor"/></svg>';
+const SNOW='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/></svg>';
+
+function progress(did){
+ const s=sales.filter(x=>x.dealer===did&&x.month===MONTH);
+ const c={90:s.filter(x=>x.age>=90).length,80:s.filter(x=>x.age>=80).length,70:s.filter(x=>x.age>=70).length};
+ const open={90:true};open[80]=c[90]>=1;open[70]=open[80]&&c[80]>=2;open[60]=open[70]&&c[70]>=3;
+ return {c,open,level:[90,80,70,60].filter(t=>open[t]).pop()};
+}
+function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3200)}
+
+const PAINT={'Ağ':'#f3f4f4','Boz':'#8a8f94','Qara':'#262626','Gümüşü':'#c4c8cc','Qırmızı':'#c8282d','Mavi':'#2f5c9a','Yaşıl':'#3f6b4f','Bej':'#d6c6a5'};
+const carSvg=col=>{const f=PAINT[col]||'#9aa0a6';return `<svg viewBox="0 0 200 70" aria-hidden="true"><ellipse cx="100" cy="64" rx="92" ry="4" fill="#000" opacity=".12"/><path d="M8 52 L9 38 Q11 31 24 29 L54 25 L74 11 Q79 8 87 8 L140 8 Q149 8 155 14 L171 28 Q187 30 191 38 L193 52 Z" fill="${f}" stroke="rgba(0,0,0,.18)" stroke-width="1"/><path d="M80 13 L136 13 Q142 13 146 18 L156 27 L66 27 Z" fill="#1e1e1e" opacity=".55"/><path d="M108 13 L110 27" stroke="${f}" stroke-width="3"/><path d="M10 42 L192 42" stroke="rgba(0,0,0,.12)"/><circle cx="50" cy="53" r="12" fill="#1e1e1e"/><circle cx="50" cy="53" r="5" fill="#9a9a9a"/><circle cx="155" cy="53" r="12" fill="#1e1e1e"/><circle cx="155" cy="53" r="5" fill="#9a9a9a"/><rect x="183" y="33" width="8" height="4" rx="2" fill="#F24141" opacity=".8"/></svg>`};
+function carCard(c,locked,tier){
+ const mine=c.dealer===me;
+ let act='';
+ const full=cars.filter(x=>x.dealer===me&&x.status==='reserved').length>=MAXRES;
+ if(c.status==='free')act=full?`<span class="tag" title="Eyni anda maksimum ${MAXRES} rezerv">Rezerv limiti dolub</span>`:`<button class="btn sm" data-res="${c.id}">Rezerv et</button>`;
+ else if(c.status==='reserved')act=`<button class="btn sm ghost" disabled style="opacity:.6;cursor:default">Rezervdə</button>`;
+ const ov=locked?`<div class="lockov">${LOCK}<span>Kilidli</span><span style="font-weight:500;font-size:13px">${esc(tier.need.txt)}</span></div>`:'';
+ return `<article class="car${locked?' frozen':''}" ${locked?'aria-label="Kilidli maşın"':''}>
+  <div style="display:flex;justify-content:space-between;gap:8px"><span class="meta">${esc(c.brand)} · ${c.year}</span><span class="age">${c.age} gün</span></div>
+  <div class="pic">${carSvg(c.color)}</div>
+  <h3>${esc(c.model)}</h3>
+  <div class="meta">${esc(c.color)} · ${c.km} km · VIN …${esc(c.vin.slice(-6))}</div>
+  <div class="slot">${!locked&&c.status==='reserved'?`<span class="tag res">${mine?'Rezervinizdə · '+left(c)+' qalıb':'Başqa diler tərəfindən rezerv olunub'}</span>`:''}</div>
+  <div class="row"><span class="price">${locked?'••• ₼':money(c.price)}</span>${locked?'':act}</div>${ov}</article>`;
+}
+
+function dealerView(){
+ const d=dealers.find(x=>x.id===me),p=progress(me);
+ const ladder=TIERS.map(t=>{const open=p.open[t.id];let req,cnt='',pct=100;
+  if(!t.need){req='Bütün dilerlər üçün həmişə açıqdır';}
+  else{const have=p.c[t.need.from];pct=Math.min(100,have/t.need.n*100);req=t.need.txt;cnt=`<div class="cnt"><span>${Math.min(have,t.need.n)} / ${t.need.n} satış</span><span>${open?'Tamamlandı':''}</span></div>`;}
+  return `<div class="step${open?'':' locked'}"><div class="rng">${t.label}<span class="st ${open?'open':'lock'}">${open?'Açıq':'Kilidli'}</span></div><div class="req">${req}</div>${t.need?`<div class="bar"><b style="width:${pct}%"></b></div>${cnt}`:''}</div>`}).join('');
+ const nxt=TIERS.find(t=>!p.open[t.id]);
+ const list=cars.filter(c=>c.status!=='sold'&&tierOf(c.age)&&(!q||(c.brand+' '+c.model).toLowerCase().includes(q)));
+ const secs=TIERS.map(t=>{const open=p.open[t.id];const cs=list.filter(c=>tierOf(c.age).id===t.id).sort((a,b)=>b.age-a.age);
+  return `<section class="tier"><div class="th${open?'':' lk'}"><h2>${open?'':`<span style="color:var(--iceInk);display:flex">${SNOW}</span>`}${t.label}</h2><span>${cs.length} maşın${open?'':' · donmuş, açmaq üçün: '+esc(t.need.txt.toLowerCase())}</span></div>
+  ${cs.length?`<div class="grid">${cs.map(c=>carCard(c,!open,t)).join('')}</div>`:'<div class="empty">Bu bölmədə uyğun maşın yoxdur</div>'}</section>`}).join('');
+ const myRes=cars.filter(c=>c.dealer===me&&c.status==='reserved').length;
+ const mySold=sales.filter(s=>s.dealer===me&&s.month===MONTH).length;
+ return `<div class="hero pad"><div class="wrap">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end">
+   <div><h1>Salam, ${esc(d.name)} <button class="btn sm ghost ghostw" id="logout" style="vertical-align:middle">Çıxış</button></h1><p>${MONTH} · bu ay ${mySold} satış · aktiv rezerv ${myRes}/${MAXRES} · ${nxt?'növbəti kilid: '+nxt.label:'bütün bölmələr açıqdır'}</p></div>
+   <label style="color:#a3a3a3;font-size:13px;display:grid;gap:4px;margin-bottom:18px">Demo: diler kimi bax<select class="sel" id="asDealer">${dealers.filter(x=>x.active).map(x=>`<option value="${x.id}" ${x.id===me?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+  </div>
+  <div class="ladder">${ladder}</div>
+  <p class="note">Səviyyələr təqvim ayı üzrə hesablanır (1–31) və növbəti ayın 1-də sıfırlanır. Satış account menecer təsdiqlədikdən sonra sayılır. Rezerv 48 saat qüvvədədir, eyni anda maksimum ${MAXRES} rezerv.</p>
+ </div></div>
+ <main class="pad"><div class="wrap">
+  <div class="tools"><input class="sel" id="q" placeholder="Model və ya marka axtar" value="${esc(q)}" aria-label="Axtar"></div>
+  ${secs}
+ </div></main>`;
+}
+
+function adminView(){
+ const pend=cars.filter(c=>c.status==='reserved');
+ const T=[['req',`Rezerv sorğuları${pend.length?`<span class="badge">${pend.length}</span>`:''}`],['dealers','Dilerlər'],['stock','Stok'],['rules','Qaydalar'],['sec','Təhlükəsizlik']];
+ let body='';
+ if(tab==='req'){
+  body=`<div class="hd"><h2>Təsdiq gözləyən rezervlər</h2></div>${pend.length?`<div class="scroll"><table class="stack"><thead><tr><th>Diler</th><th>Maşın</th><th>Yaş</th><th>Bölmə</th><th>Qiymət</th><th>Qalan vaxt</th><th></th></tr></thead><tbody>${pend.map(c=>{const d=dealers.find(x=>x.id===c.dealer);return `<tr><td data-l="Diler"><b>${esc(d.name)}</b></td><td data-l="Maşın">${esc(c.brand+' '+c.model)} · ${c.year}</td><td class="n" data-l="Yaş">${c.age} gün</td><td data-l="Bölmə">${tierOf(c.age).label}</td><td class="n" data-l="Qiymət">${money(c.price)}</td><td class="n" data-l="Qalan vaxt">${left(c)}</td><td data-l=""><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm ok" data-ok="${c.id}">Satışı təsdiqlə</button><button class="btn sm ghost" data-no="${c.id}">Rədd et</button></div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Gözləyən sorğu yoxdur. Diler panelindən maşın rezerv edin.</div>'}
+  <h2 style="font-size:20px;margin:28px 0 10px">${MONTH} satışları</h2><div class="scroll"><table class="stack"><thead><tr><th>Tarix</th><th>Diler</th><th>Maşın</th><th>Satış anında yaş</th></tr></thead><tbody>${sales.slice().reverse().map(s=>{const c=cars.find(x=>x.id===s.car);return `<tr><td class="n" data-l="Tarix">${s.date}</td><td data-l="Diler">${esc(dealers.find(x=>x.id===s.dealer).name)}</td><td data-l="Maşın">${esc(c.model)}</td><td class="n" data-l="Yaş">${s.age} gün</td></tr>`}).join('')}</tbody></table></div>`;
+ }
+ if(tab==='dealers'){
+  body=`<div class="hd"><h2>Dilerlər</h2><button class="btn" id="addDealer">+ Diler əlavə et</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Diler</th><th>VÖEN</th><th>Əlaqə</th><th>Account menecer</th><th>Bu ay satış</th><th>Açıq bölmələr</th><th>Hesab</th><th></th></tr></thead><tbody>${dealers.map(d=>{const p=progress(d.id);const n=sales.filter(s=>s.dealer===d.id&&s.month===MONTH).length;
+   return `<tr><td data-l="Diler"><b>${esc(d.name)}</b></td><td class="n" data-l="VÖEN">${esc(d.voen)}</td><td data-l="Əlaqə">${esc(d.contact)}<br><span class="meta" style="color:var(--mute);font-size:13px;white-space:nowrap">${esc(d.phone)}</span></td><td data-l="Menecer">${esc(d.am)}</td><td class="n" data-l="Bu ay satış">${n}</td><td data-l="Açıq bölmələr"><div style="display:flex;gap:8px;align-items:center"><div class="mini">${[90,80,70,60].map(t=>`<i class="${p.open[t]?'on':''}"></i>`).join('')}</div><span class="n" style="font-size:13px">${p.level}+</span></div></td><td data-l="Hesab">${d.temp?'<span class="tag res">İlk giriş gözlənilir</span>':d.active?'<span class="tag sold">Aktiv</span>':'<span class="tag">Deaktiv</span>'}</td><td data-l=""><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm ghost" data-rst="${d.id}">Parolu sıfırla</button><button class="btn sm ghost" data-tog="${d.id}">${d.active?'Deaktiv et':'Aktiv et'}</button></div></td></tr>`}).join('')}</tbody></table></div>`;
+ }
+ if(tab==='stock'){
+  const inFs=cars.filter(c=>tierOf(c.age));const cnt=TIERS.map(t=>inFs.filter(c=>tierOf(c.age).id===t.id&&c.status!=='sold').length);const tot=cnt.reduce((a,b)=>a+b,0)||1;
+  const col=['#F24141','#1e1e1e','#6b6b6b','#a3a3a3'];
+  const rows=inFs.filter(c=>stockF==='all'||String(tierOf(c.age).id)===stockF).sort((a,b)=>b.age-a.age);
+  body=`<div class="kpis"><div class="kpi"><b>${inFs.filter(c=>c.status==='free').length}</b><span>Satışa açıq maşın</span></div><div class="kpi"><b>${cars.filter(c=>c.status==='reserved').length}</b><span>Rezervdə</span></div><div class="kpi"><b>${sales.length}</b><span>Bu ay satılıb</span></div><div class="kpi"><b>${money(inFs.filter(c=>c.status!=='sold').reduce((a,c)=>a+c.price,0)).replace(' ₼','')}</b><span>Stok dəyəri, ₼</span></div></div>
+  <div class="rule" style="margin-bottom:24px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between"><div><h3 style="font-size:18px">Excel ilə stok yükləmə</h3><p>Son yükləmə: ${esc(lastImport.at)} · ${esc(lastImport.file)} · ${lastImport.added} yeni, ${lastImport.updated} yenilənən. Sütunlar: VIN, Marka, Model, İl, Rəng, Yürüş (km), Anbara giriş tarixi, Qiymət. Eyni VIN təkrar yüklənəndə yenilənir, ageing giriş tarixindən avtomatik hesablanır.</p><p id="impMsg" style="margin-top:6px"></p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="impBtn">Excel yüklə (.xlsx)</button><input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden></div></div>
+  <div class="hd"><h2>Ageing üzrə stok</h2><select class="sel" id="stockF"><option value="all">Bütün bölmələr</option>${TIERS.map(t=>`<option value="${t.id}" ${stockF==String(t.id)?'selected':''}>${t.label}</option>`).join('')}</select></div>
+  <div class="dist">${cnt.map((n,i)=>n?`<div style="width:${n/tot*100}%;background:${col[i]}">${n}</div>`:'').join('')}</div>
+  <div class="legend">${TIERS.map((t,i)=>`<span><i style="background:${col[i]}"></i>${t.label}</span>`).join('')}</div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Maşın</th><th>VIN</th><th>Rəng</th><th>Yaş</th><th>Bölmə</th><th>Qiymət</th><th>Status</th></tr></thead><tbody>${rows.map(c=>`<tr><td data-l="Maşın"><b>${esc(c.brand+' '+c.model)}</b> · ${c.year}</td><td class="n" data-l="VIN">${esc(c.vin)}</td><td data-l="Rəng">${esc(c.color)}</td><td class="n" data-l="Yaş">${c.age} gün</td><td data-l="Bölmə">${tierOf(c.age).label}</td><td class="n" data-l="Qiymət">${money(c.price)}</td><td data-l="Status">${c.status==='free'?'<span class="tag">Açıq</span>':c.status==='reserved'?`<span class="tag res">Rezerv · ${esc(dealers.find(d=>d.id===c.dealer).name)}</span>`:`<span class="tag sold">Satılıb · ${esc(dealers.find(d=>d.id===c.dealer).name)}</span>`}</td></tr>`).join('')}</tbody></table></div>`;
+ }
+ if(tab==='rules'){
+  body=`<div class="hd"><h2>Kilid qaydaları</h2></div><div class="rules">${TIERS.map(t=>`<div class="rule"><h3>${t.label}</h3><p>${t.need?esc(t.need.txt)+'. Əvvəlki bölmə açıq olmalıdır.':'Bütün aktiv dilerlər üçün həmişə görünür.'}</p></div>`).join('')}</div>
+  <div class="ask"><b>Təsdiqlənmiş qaydalar</b><ul>
+   <li>Hesablama təqvim ayı üzrədir (məs. 1–31 dekabr). 20 dekabrda qeydiyyatdan keçən diler üçün də dövr 31 dekabrda bitir.</li>
+   <li>Satış sayına 90+ maşınlar da daxildir: 80+ şərti üçün ilk 90+ satış da sayılır.</li>
+   <li>Rezerv 48 saat qüvvədədir, sonra maşın avtomatik açılır. Bir diler eyni anda maksimum 2 rezerv edə bilər.</li>
+   <li>Diler qiyməti görür, öz təklif qiymətini verə bilməz.</li>
+   <li>Stok bir dəfə Excel ilə tam yüklənir, sonra gündəlik Excel ilə əlavə/yenilənir.</li></ul>
+   <b>Hələ fərziyyə olaraq qalanlar</b><ul>
+   <li>Maşının yaşı satış təsdiqlənən gün götürülür.</li>
+   <li>Satış diler rezerv etdikdən sonra account menecer təsdiqləyəndə sayılır.</li></ul></div>`;
+ }
+ if(tab==='sec'){
+  const M=[['Giriş','VÖEN + parol, sonra hər girişdə SMS OTP (6 rəqəm, 3 dəq etibarlı, 3 cəhd, yenidən göndərmə 60 san sonra).'],['Birdəfəlik parol','Admin yaradır, yalnız bir dəfə göstərilir, 24 saat etibarlı. İlk girişdə məcburi dəyişdirilir.'],['Parol siyasəti','Min. 10 simvol, böyük/kiçik hərf, rəqəm, simvol, VÖEN-siz. Argon2id ilə hash, açıq saxlanılmır.'],['Brute-force','5 yanlış cəhddən sonra 15 dəq blok, IP və VÖEN üzrə rate limit, ümumi xəta mesajı (hesab mövcudluğu açılmır).'],['Sessiya','HttpOnly + Secure + SameSite cookie, 30 dəq hərəkətsizlikdən sonra çıxış, parol dəyişəndə bütün sessiyalar ləğv.'],['Rollar','Diler yalnız öz məlumatını görür; kilidli bölmələrin qiyməti serverdən göndərilmir. Admin: account menecer və super admin.'],['Admin girişi','Korporativ hesab (AD/SSO) + OTP; adminlər üçün IP məhdudiyyəti.'],['Audit','Bütün girişlər, OTP, parol, rezerv və satış təsdiqləri jurnala yazılır.']];
+  body=`<div class="hd"><h2>Təhlükəsizlik tədbirləri</h2></div><div class="rules">${M.map(m=>`<div class="rule"><h3 style="font-size:17px">${m[0]}</h3><p>${m[1]}</p></div>`).join('')}</div>
+  <h2 style="font-size:20px;margin:28px 0 10px">Audit jurnalı</h2><div class="scroll"><table class="stack"><thead><tr><th>Vaxt</th><th>Kim</th><th>Hadisə</th></tr></thead><tbody>${audit.map(a=>`<tr><td class="n" data-l="Vaxt">${a[0]}</td><td data-l="Kim">${esc(a[1])}</td><td data-l="Hadisə">${esc(a[2])}</td></tr>`).join('')}</tbody></table></div>`;
+ }
+ return `<main class="pad"><div class="wrap"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:600;margin-bottom:16px">Admin paneli</h1>
+  <div class="tabs" role="tablist">${T.map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" data-tab="${k}">${l}</button>`).join('')}</div>${body}</div></main>`;
+}
+
+function render(){
+ expire();
+ $('#r-login').setAttribute('aria-pressed',role==='login');$('#r-dealer').setAttribute('aria-pressed',role==='dealer');$('#r-admin').setAttribute('aria-pressed',role==='admin');
+ $('#view').innerHTML=role==='login'?authView():role==='dealer'?dealerView():adminView();tick();
+}
+$('#r-login').onclick=()=>{role='login';A.step='login';A.err='';render()};
+$('#r-dealer').onclick=()=>{role='dealer';render()};
+$('#r-admin').onclick=()=>{role='admin';render()};
+document.addEventListener('change',e=>{if(e.target.id==='asDealer'){me=e.target.value;render()}if(e.target.id==='stockF'){stockF=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase();render();const i=$('#q');i.focus();i.setSelectionRange(i.value.length,i.value.length)}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
+ if(ds.res){const c=cars.find(x=>x.id===ds.res);if(cars.filter(x=>x.dealer===me&&x.status==='reserved').length>=MAXRES){toast('Eyni anda maksimum 2 rezerv ola bilər');return}reserve(c,me);log(dealers.find(x=>x.id===me).name,'Rezerv: '+c.model);toast(`${c.model} 48 saatlıq rezerv edildi. Account menecer təsdiqini gözləyir.`);render()}
+ if(ds.tab){tab=ds.tab;render()}
+ if(ds.ok){const c=cars.find(x=>x.id===ds.ok);const before=progress(c.dealer).open;sell(c.id,c.dealer);log('Leyla Həsənova','Satış təsdiqləndi: '+c.model);const after=progress(c.dealer).open;const nu=[80,70,60].find(t=>after[t]&&!before[t]);const dn=dealers.find(d=>d.id===c.dealer).name;toast(nu?`Satış təsdiqləndi. ${dn} üçün ${TIERS.find(t=>t.id===nu).label} bölməsi açıldı.`:`Satış təsdiqləndi: ${dn}.`);render()}
+ if(ds.no){const c=cars.find(x=>x.id===ds.no);c.status='free';c.dealer=null;toast('Rezerv rədd edildi, maşın yenidən açıqdır.');render()}
+ if(ds.tog){const d=dealers.find(x=>x.id===ds.tog);d.active=!d.active;if(!d.active&&me===d.id)me=dealers.find(x=>x.active).id;render()}
+ if(b.id==='addDealer'){$('#d-am').innerHTML=AMS.map(a=>`<option>${esc(a)}</option>`).join('');$('#fDealer').reset();$('#dlgDealer').showModal()}
+ if(b.id==='o-resend'){sendOtp();A.err='';render();toast('Yeni kod göndərildi')}
+ if(b.id==='o-back'){A.step='login';A.uid=null;A.err='';render()}
+ if(ds.rst){const d=dealers.find(x=>x.id===ds.rst);d.pw=genPw();d.temp=true;log('Leyla Həsənova',d.name+': parol sıfırlandı, birdəfəlik parol verildi');showPw(d);render()}
+ if(b.id==='logout'){log(dealers.find(x=>x.id===me).name,'Çıxış');role='login';render()}
+ if(b.id==='impBtn')$('#impFile').click();
+ if(b.id==='dCancel')$('#dlgDealer').close();
+});
+document.addEventListener('change',async e=>{if(e.target.id!=='impFile'||!e.target.files[0])return;const f=e.target.files[0];
+ try{if(!window.XLSX)throw new Error('Excel oxuyucu yüklənmədi');const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+  const k=(r,...n)=>{const key=Object.keys(r).find(x=>n.some(y=>x.toLowerCase().includes(y)));return key?r[key]:''};let add=0,upd=0,bad=0;
+  rows.forEach(r=>{const vin=String(k(r,'vin')).trim();let d=k(r,'tarix','date');d=d instanceof Date?d:new Date(d);if(!vin||isNaN(d)){bad++;return}
+   const age=Math.floor((new Date('2026-12-01')-d)/864e5);const o={brand:String(k(r,'marka','brand')),model:String(k(r,'model')),year:+k(r,'il','year')||2025,color:String(k(r,'rəng','reng','color')),km:+k(r,'yürüş','km')||0,age,price:+k(r,'qiymət','price')||0};
+   const ex=cars.find(c=>c.vin===vin);if(ex){Object.assign(ex,o);upd++}else{cars.push({id:'C'+(1001+cars.length),vin,status:'free',dealer:null,...o});add++}});
+  lastImport={at:now().replace('01.12','01.12.2026'),file:f.name,added:add,updated:upd};log('Leyla Həsənova',`Excel yükləndi: ${f.name} (${add} yeni, ${upd} yenilənən${bad?', '+bad+' xətalı sətir':''})`);render();toast(`${add} yeni maşın əlavə edildi, ${upd} yeniləndi${bad?', '+bad+' sətir xətalıdır':''}`)}
+ catch(err){toast('Fayl oxunmadı: '+err.message)}});
+$('#fDealer').addEventListener('submit',e=>{e.preventDefault();const v=id=>$('#'+id).value.trim();
+ if(!/^\d{10}$/.test(v('d-voen'))){toast('VÖEN 10 rəqəmdən ibarət olmalıdır');return}
+ if(dealers.some(x=>x.voen===v('d-voen'))){toast('Bu VÖEN ilə hesab artıq mövcuddur');return}
+ const d={id:'D'+(dealers.length+1),name:v('d-name'),voen:v('d-voen'),contact:v('d-contact'),phone:v('d-phone'),am:v('d-am'),active:true,pw:genPw(),temp:true};dealers.push(d);
+ log(d.am,d.name+' hesabı yaradıldı, birdəfəlik parol verildi');$('#dlgDealer').close();showPw(d);render()});
+function showPw(d){$('#pwFor').textContent=`${d.name} · giriş adı (VÖEN): ${d.voen}`;$('#pwVal').textContent=d.pw;$('#dlgPw').showModal()}
+
+const PWR=[[v=>v.length>=10,'Ən azı 10 simvol'],[v=>/[A-Z]/.test(v)&&/[a-z]/.test(v),'Böyük və kiçik hərf'],[v=>/\d/.test(v),'Rəqəm'],[v=>/[^A-Za-z0-9]/.test(v),'Xüsusi simvol (!#@…)']];
+function sendOtp(){A.otp=rand(6,'0123456789');A.exp=Date.now()+180000;A.resendAt=Date.now()+60000;A.otpTries=0;const d=dealers.find(x=>x.id===A.uid);log(d.name,'SMS OTP göndərildi '+mask(d.phone))}
+function authView(){
+ const d=A.uid&&dealers.find(x=>x.id===A.uid);
+ const prog=n=>`<div class="steps3">${[1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`;
+ const err=A.err?`<div class="err" role="alert">${esc(A.err)}</div>`:'';
+ let c='';
+ if(A.step==='login')c=`${prog(1)}<h1>Diler girişi</h1><p style="margin:0;color:var(--mute)">Group Motors free stock portalı</p>${err}
+  <form id="fLogin" style="display:grid;gap:12px" autocomplete="on"><label>VÖEN<input id="l-voen" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" required autocomplete="username" placeholder="10 rəqəm"></label>
+  <label>Parol<input id="l-pw" type="password" required autocomplete="current-password"></label><button class="btn">Davam et</button></form>
+  <p style="margin:0;font-size:13px;color:var(--mute)">Parolu unutmusunuz? Account menecerinizə müraciət edin, o sizə yeni birdəfəlik parol verəcək.</p>
+  <div class="demo">Demo hesablar:<br>Mövcud diler: <b>1402233581</b> / <b>Xezer#Avto2026</b><br>Yeni diler (ilk giriş): <b>1500123456</b> / <b>K7mQ-2p9x-T4</b></div>`;
+ if(A.step==='otp')c=`${prog(2)}<h1>SMS təsdiqi</h1><p style="margin:0;color:var(--mute)">6 rəqəmli kod <b style="color:var(--ink);white-space:nowrap">${esc(mask(d.phone))}</b> nömrəsinə göndərildi.</p>${err}
+  <form id="fOtp" style="display:grid;gap:12px"><input class="otp" id="o-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="SMS kodu">
+  <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mute)"><span>Kod <span id="o-left"></span> ərzində etibarlıdır</span><button type="button" class="linkb" id="o-resend">Yenidən göndər</button></div>
+  <button class="btn">Təsdiqlə</button></form><button type="button" class="linkb" id="o-back">← Geri</button>
+  <div class="demo">Demo SMS kodu: <b>${A.otp}</b></div>`;
+ if(A.step==='setpw')c=`${prog(3)}<h1>Yeni parol təyin edin</h1><p style="margin:0;color:var(--mute)">Bu ilk girişinizdir. Birdəfəlik parol artıq etibarsızdır, öz parolunuzu yaradın.</p>${err}
+  <form id="fSet" style="display:grid;gap:12px"><label>Yeni parol<input id="s-pw" type="password" required autocomplete="new-password"></label>
+  <ul class="pwl" id="pwl">${PWR.map(r=>`<li>${r[1]}</li>`).join('')}<li>VÖEN-i ehtiva etməsin</li></ul>
+  <label>Parolu təkrarlayın<input id="s-pw2" type="password" required autocomplete="new-password"></label><button class="btn">Parolu saxla və daxil ol</button></form>`;
+ return `<div class="auth pad"><div class="acard">${c}</div></div>`;
+}
+function tick(){const l=$('#o-left'),r=$('#o-resend');if(!l)return;const s=Math.max(0,Math.ceil((A.exp-Date.now())/1000));l.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');const w=Math.ceil((A.resendAt-Date.now())/1000);r.disabled=w>0;r.textContent=w>0?`Yenidən göndər (${w} san)`:'Yenidən göndər'}
+const ticker=setInterval(tick,1000);
+document.addEventListener('submit',e=>{const f=e.target;if(!['fLogin','fOtp','fSet'].includes(f.id))return;e.preventDefault();A.err='';
+ if(f.id==='fLogin'){const v=$('#l-voen').value.trim(),pw=$('#l-pw').value;const n=A.fails[v]||0;
+  if(n>=5){A.err='Çoxlu uğursuz cəhd. Hesab 15 dəqiqəlik bloklanıb.';return render()}
+  const d=dealers.find(x=>x.voen===v);
+  if(!d||d.pw!==pw){A.fails[v]=n+1;log('IP 185.12.x.x',`VÖEN ${v}: yanlış giriş (${n+1}/5)`);A.err=n+1>=5?'Çoxlu uğursuz cəhd. Hesab 15 dəqiqəlik bloklanıb.':'VÖEN və ya parol yanlışdır.';return render()}
+  if(!d.active){A.err='Hesab deaktivdir. Account menecerinizlə əlaqə saxlayın.';return render()}
+  A.fails[v]=0;A.uid=d.id;A.step='otp';sendOtp();render();setTimeout(()=>$('#o-code')?.focus(),0)}
+ if(f.id==='fOtp'){const d=dealers.find(x=>x.id===A.uid);
+  if(Date.now()>A.exp){A.err='Kodun vaxtı bitib. Yenisini istəyin.';return render()}
+  if($('#o-code').value!==A.otp){A.otpTries++;if(A.otpTries>=3){log(d.name,'OTP 3 dəfə yanlış, sessiya ləğv edildi');A={...A,step:'login',uid:null,err:'Kod 3 dəfə yanlış daxil edildi. Yenidən daxil olun.'};return render()}A.err=`Kod yanlışdır. Qalan cəhd: ${3-A.otpTries}`;return render()}
+  A.otp=null;if(d.temp){A.step='setpw';render();return}
+  log(d.name,'Uğurlu giriş (parol + SMS OTP)');me=d.id;role='dealer';A.step='login';render()}
+ if(f.id==='fSet'){const d=dealers.find(x=>x.id===A.uid),pw=$('#s-pw').value;
+  if(!PWR.every(r=>r[0](pw))||pw.includes(d.voen)){A.err='Parol tələblərə cavab vermir.';return render()}
+  if(pw!==$('#s-pw2').value){A.err='Parollar eyni deyil.';return render()}
+  d.pw=pw;d.temp=false;log(d.name,'İlk giriş: parol təyin edildi');me=d.id;role='dealer';A.step='login';toast('Parolunuz saxlanıldı. Xoş gəlmisiniz!');render()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='s-pw'){const v=e.target.value,d=dealers.find(x=>x.id===A.uid);const ok=[...PWR.map(r=>r[0](v)),v.length>0&&!v.includes(d.voen)];[...$('#pwl').children].forEach((li,i)=>li.classList.toggle('ok',ok[i]))}});
+render();
+}
+</script>
