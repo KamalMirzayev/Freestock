@@ -777,10 +777,16 @@ function News({ me }: { me: AdminMe }) {
       <Modal open={open} onClose={() => setOpen(false)}>
         {open && <form onSubmit={send} style={{ maxHeight: '85vh', overflow: 'auto' }}>
           <h2 style={{ fontSize: 22 }}>{t('Yeni elan')}</h2>
-          <label className="field">{t('Başlıq')}<input name="title" required minLength={3} maxLength={120} placeholder={t('Məs. Camry 2.5 Hybrid-ə əlavə endirim')} /></label>
+          <label className="field">{t('Başlıq')}<input name="title" required minLength={3} maxLength={120} placeholder={t('Məs. Camry 2.5 Hybrid-ə əlavə endirim')} onInput={(e) => { e.currentTarget.dataset.typed = e.currentTarget.value ? '1' : ''; }} /></label>
           <label className="field">{t('Mətn')}<textarea name="body" required minLength={3} maxLength={2000} /></label>
           <label className="field">{t('Maşınlar (istəyə görə, Ctrl ilə bir neçəsini seçin)')}
-            <select name="carIds" multiple size={6}>{cars?.filter((c) => c.tier).map((c) => <option key={c.id} value={c.id}>{c.brand} {c.model} {c.trim} · {c.age}{' '}{t('gün · …')}{c.vin.slice(-6)}</option>)}</select>
+            <select name="carIds" multiple size={6} onChange={(e) => {
+              // Picking cars fills the title with their names, until the admin types a title of their own.
+              const title = e.currentTarget.form?.elements.namedItem('title') as HTMLInputElement | null;
+              if (!title || title.dataset.typed) return;
+              const names = [...new Set([...e.currentTarget.selectedOptions].map((o) => cars?.find((c) => c.id === o.value)).filter(Boolean).map((c) => `${c!.brand} ${c!.model}${e.currentTarget.selectedOptions.length === 1 ? ` ${c!.trim}` : ''}`.replace(/\s+/g, ' ').trim()))];
+              title.value = names.join(', ').slice(0, 120);
+            }}>{cars?.filter((c) => c.tier).map((c) => <option key={c.id} value={c.id}>{c.brand} {c.model} {c.trim} · {c.age}{' '}{t('gün · …')}{c.vin.slice(-6)}</option>)}</select>
           </label>
           <label className="field">{t('Kimə')}
             <select value={target} onChange={(e) => setTarget(e.target.value)}>
