@@ -543,6 +543,8 @@ export const ADMIN_D: Record<string, [string, string]> = {
   "Diler parolu sıfırlandı": ["Пароль дилера сброшен", "Dealer password reset"],
   "Diler bloklandı": ["Дилер заблокирован", "Dealer blocked"],
   "Diler blokdan çıxarıldı": ["Дилер разблокирован", "Dealer unblocked"],
+  "Diler VÖEN-i dəyişdi": ["VÖEN дилера изменён", "Dealer VÖEN changed"],
+  "VÖEN-i yalnız super admin dəyişə bilər": ["VÖEN может изменить только супер-админ", "Only a super admin can change the VÖEN"],
   "Admin test girişi": ["Тестовый вход админа", "Admin test sign-in"],
   "Admin girişi rədd edildi": ["Вход админа отклонён", "Admin sign-in refused"],
   "İstifadəçi yaradıldı": ["Пользователь создан", "User created"],

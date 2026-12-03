@@ -25,7 +25,7 @@ const DealerCreate = z.object({
   monthlyTarget: z.number().int().min(1).max(500).nullable().optional(),
   riskExempt: z.boolean().optional(),
 });
-const DealerUpdate = DealerCreate.omit({ voen: true }).partial();
+const DealerUpdate = DealerCreate.partial();
 const PERMS = ['DEALERS_MANAGE', 'DEALERS_BLOCK', 'RESERVATIONS_DECIDE', 'STOCK_IMPORT', 'USERS_MANAGE', 'NETWORK_MANAGE', 'AUDIT_VIEW', 'ANNOUNCEMENTS_SEND', 'COST_VIEW', 'REPORTS_VIEW', 'PRICE_APPROVE'] as const;
 const AdminCreate = z.object({
   name: z.string().trim().min(2).max(120), email: z.string().trim().email(),

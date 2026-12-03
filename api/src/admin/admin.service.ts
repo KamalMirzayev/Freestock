@@ -144,13 +144,18 @@ export class AdminService {
     return { id: d.id, voen: d.voen, name: d.name, tempPassword: t.pw, tempPasswordExpiresAt: t.expires };
   }
 
-  async updateDealer(admin: AdminUser, id: string, input: Partial<Omit<DealerInput, 'voen'>>, ip?: string) {
+  async updateDealer(admin: AdminUser, id: string, input: Partial<DealerInput>, ip?: string) {
     const d = await this.db.dealer.findUnique({ where: { id } });
     if (!d) throw new NotFoundException('Diler tapılmadı');
+    const voenChanged = !!input.voen && input.voen !== d.voen;
+    if (voenChanged && admin.role !== 'SUPER_ADMIN') throw new ForbiddenException('VÖEN-i yalnız super admin dəyişə bilər');
+    if (voenChanged && (await this.db.dealer.findUnique({ where: { voen: input.voen } }))) throw new ConflictException('Bu VÖEN ilə başqa diler var');
     const updated = await this.db.dealer.update({ where: { id }, data: input });
-    // A changed phone number means OTPs go elsewhere from now on: end current sessions.
-    if (input.phone && input.phone !== d.phone) await this.sessions.revokeDealer(id);
-    await this.audit.record(this.actor(admin, ip), 'dealer.updated', { dealerId: id, name: d.name, fields: Object.keys(input) });
+    // A changed phone number means OTPs go elsewhere from now on, and a changed VÖEN is a new login name: end current sessions.
+    if ((input.phone && input.phone !== d.phone) || voenChanged) await this.sessions.revokeDealer(id);
+    const { voen: _voen, ...rest } = input;
+    if (Object.keys(rest).length) await this.audit.record(this.actor(admin, ip), 'dealer.updated', { dealerId: id, name: d.name, fields: Object.keys(rest) });
+    if (voenChanged) await this.audit.record(this.actor(admin, ip), 'dealer.voen_changed', { dealerId: id, name: d.name, from: d.voen, to: input.voen });
     return { id: updated.id };
   }
 

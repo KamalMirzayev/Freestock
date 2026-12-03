@@ -363,7 +363,7 @@ function Dealers({ me }: { me: AdminMe }) {
     const f: Record<string, unknown> = { ...raw, monthlyTarget: raw.monthlyTarget ? Number(raw.monthlyTarget) : null, riskExempt: raw.riskExempt === 'on' };
     try {
       if (edit === 'new') { setPw(await api.post<TempPw>('/admin/dealers', f)); }
-      else if (edit) { const { voen: _v, ...rest } = f; void _v; await api.patch(`/admin/dealers/${edit.id}`, rest); toast(t('Məlumatlar yeniləndi')); }
+      else if (edit) { const { voen, ...rest } = f; await api.patch(`/admin/dealers/${edit.id}`, me.role === 'SUPER_ADMIN' && voen !== edit.voen ? f : rest); toast(t('Məlumatlar yeniləndi')); }
       setEdit(null); reload();
     } catch (e2) { toast((e2 as Error).message); }
   };
@@ -397,7 +397,7 @@ function Dealers({ me }: { me: AdminMe }) {
         {edit && <form onSubmit={save}>
           <h2 style={{ fontSize: 22 }}>{edit === 'new' ? t('Yeni diler qeydiyyatı') : edit.name}</h2>
           <label className="field">{t('Şirkət adı')}<input name="name" required minLength={2} defaultValue={edit !== 'new' ? edit.name : ''} /></label>
-          <label className="field">{t('VÖEN (giriş adı)')}<input name="voen" required inputMode="numeric" pattern="[0-9]{10}" maxLength={10} defaultValue={edit !== 'new' ? edit.voen : ''} disabled={edit !== 'new'} /></label>
+          <label className="field">{t('VÖEN (giriş adı)')}<input name="voen" required inputMode="numeric" pattern="[0-9]{10}" maxLength={10} defaultValue={edit !== 'new' ? edit.voen : ''} disabled={edit !== 'new' && me.role !== 'SUPER_ADMIN'} title={edit !== 'new' && me.role !== 'SUPER_ADMIN' ? t('VÖEN-i yalnız super admin dəyişə bilər') : undefined} /></label>
           <label className="field">{t('Əlaqədar şəxs')}<input name="contactName" required defaultValue={edit !== 'new' ? edit.contactName : ''} /></label>
           <label className="field">{t('Mobil nömrə (SMS OTP)')}<input name="phone" required placeholder="+994 50 555 00 00" defaultValue={edit !== 'new' ? edit.phone : ''} /></label>
           <label className="field">{t('Account menecer')}<select name="accountManagerId" required defaultValue={edit !== 'new' ? edit.accountManager.id : me.id}>{admins?.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
@@ -1121,7 +1121,7 @@ const ACTIONS: Record<string, string> = {
   'login.otp_sent': 'SMS kodu göndərildi', 'login.otp_resent': 'SMS kodu yenidən göndərildi', 'login.otp_failed': 'Yanlış SMS kodu', 'login.otp_blocked': 'SMS kodu 3 dəfə yanlış', 'login.temp_password_expired': 'Birdəfəlik parolun vaxtı bitib',
   'password.initial_set': 'İlk parol təyin edildi', 'password.changed': 'Parol dəyişdirildi',
   'reservation.created': 'Rezerv edildi', 'reservation.cancelled': 'Rezerv ləğv edildi', 'reservation.expired': 'Rezervin vaxtı bitdi', 'reservation.rejected': 'Rezerv rədd edildi', 'sale.approved': 'Satış təsdiqləndi',
-  'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
+  'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.voen_changed': 'Diler VÖEN-i dəyişdi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
   'admin.login.success': 'Admin girişi', 'admin.login.dev': 'Admin test girişi', 'admin.login.denied': 'Admin girişi rədd edildi', 'admin.created': 'İstifadəçi yaradıldı', 'admin.updated': 'İstifadəçi dəyişdi',
   'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'photo.uploaded': 'Model şəkli yükləndi', 'photo.removed': 'Model şəkli silindi', 'announcement.sent': 'Elan göndərildi', 'reports.export': 'Hesabat çıxarıldı',
   'reservation.extension_requested': 'Diler rezervin uzadılmasını istədi', 'reservation.extended': 'Rezerv 24 saat uzadıldı', 'queue.joined': 'Diler növbəyə yazıldı', 'queue.left': 'Diler növbədən çıxdı', 'queue.promoted': 'Maşın növbə ilə dilerə keçdi', 'reservation.escalated': 'Gecikən təsdiq rəhbərliyə bildirildi', 'session.replaced': 'Yeni girişlə köhnə sessiya bağlandı', 'offer.created': 'Müştəri təklifi hazırlandı',
