@@ -75,7 +75,7 @@ export default function DealerHome({ voen }: { voen: string }) {
 
   const filtered = useMemo(() => (cat ? cat.tiers.map((t) => ({ ...t, cars: applyFilters(t.cars, f) })) : []), [cat, f]);
   const all = useMemo(() => (cat ? cat.tiers.flatMap((t) => t.cars) : []), [cat]);
-  const opts = (k: 'brand' | 'model' | 'color', within = all) => [...new Set(within.map((c) => c[k]))].sort();
+  const opts = (k: 'brand' | 'model' | 'color', within = all) => [...new Set(within.map((c) => c[k]).filter(Boolean))].sort();
   const saveSearches = async (list: SavedSearch[]) => {
     try { await api.post('/dealer/saved-searches', { list }); await load(); } catch (e) { toast((e as Error).message); }
   };
@@ -450,7 +450,7 @@ function groupCars(cars: (OpenCar | LockedCar)[]): { c: OpenCar | LockedCar; cou
   const at = new Map<string, number>();
   for (const c of cars) {
     const key = 'locked' in c
-      ? `L|${c.brand}|${c.model}|${c.trim}|${c.year}|${c.color}`
+      ? null // locked cars carry no identifying details, so they are not grouped
       : c.status === 'AVAILABLE' && !c.favorite
         ? `A|${c.brand}|${c.model}|${c.trim}|${c.year}|${c.color}|${c.location ?? ''}|${c.condition ?? ''}|${c.price}|${c.promo1Price}|${c.promo2Price}|${c.previousPromo2Price ?? ''}`
         : null;
@@ -464,12 +464,11 @@ function groupCars(cars: (OpenCar | LockedCar)[]): { c: OpenCar | LockedCar; cou
 
 function Frozen({ c, tier, count = 1 }: { c: LockedCar; tier: TierBlock; count?: number }) {
   return (
-    <article className="car frozen" aria-label={t('Kilidli: {x}', { x: `${c.brand} ${c.model}` })}>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span className="meta">{c.brand} · {c.year}</span><span className="age">{t('{n} gün', { n: c.age })}</span></div>
-      <CarPhoto c={c} />
-      <h3>{c.model}</h3>
-      {c.trim && <div className="trim">{c.trim}</div>}
-      <div className="meta">{t(c.color)}</div>
+    <article className="car frozen" aria-label={t('Kilidli')}>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span className="meta">••••• · {c.year}</span><span className="age">{t('{n} gün', { n: c.age })}</span></div>
+      <CarPhoto c={{ brand: '', model: '', photoUrl: null }} />
+      <h3>••••••</h3>
+      <div className="meta">•••</div>
       <div className="slot">{count > 1 && <span className="tag qty">{t('{n} ədəd', { n: count })}</span>}</div>
       <div className="row"><span className="price">••• ₼</span></div>
       <div className="lockov"><LockIcon /><span>{t('Kilidli')}</span><span style={{ fontWeight: 400, fontSize: 13 }}>{unlockText(tier.unlock)}</span></div>

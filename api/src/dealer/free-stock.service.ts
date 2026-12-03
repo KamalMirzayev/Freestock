@@ -73,7 +73,8 @@ export class FreeStockService {
       const bucket = tiers.find((t) => t.id === tier.id)!;
       if (!bucket.open) {
         // Locked tiers: no id, VIN or price leaves the server.
-        bucket.cars.push({ brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, age, locked: true, photoUrl: photoFor(c.brand, c.model, c.year)?.url ?? null, photoUrls: photoFor(c.brand, c.model, c.year)?.urls ?? [] });
+        // Locked cars reveal nothing that identifies them (no brand, model, trim, colour or photo): only that a car of that age exists.
+        bucket.cars.push({ brand: '', model: '', trim: '', year: c.year, color: '', age, locked: true, photoUrl: null, photoUrls: [] });
         continue;
       }
       const res = c.reservations[0];

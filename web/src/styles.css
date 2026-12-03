@@ -75,7 +75,7 @@ section.tier{margin-top:36px}
 .tag.res{background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--accInk)}
 .tag.sold{background:var(--okBg);color:var(--ok)}
 .car.frozen{background:var(--ice);border-color:color-mix(in srgb,var(--sky) 30%,transparent)}
-.car.frozen>*:not(.lockov){filter:blur(4px);opacity:.35;user-select:none}
+.car.frozen>*:not(.lockov){filter:blur(7px);opacity:.3;user-select:none}
 .lockov{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:4px;color:var(--iceInk);font-weight:500;font-size:14px;text-align:center;padding:10px}
 .lockov svg{width:32px;height:32px}
 .empty{padding:22px;border:1px dashed var(--line);border-radius:16px;color:var(--mute);text-align:center}
