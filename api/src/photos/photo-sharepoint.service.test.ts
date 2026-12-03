@@ -29,4 +29,12 @@ describe('SharePoint photo import', () => {
     expect(matchFolder('L200', ['NEW L200', 'OUTLANDER', 'Outlander Sport'])).toEqual(['NEW L200']);
     expect(matchFolder('Outlander', ['NEW L200', 'OUTLANDER', 'Outlander Sport'])).toEqual(['OUTLANDER']);
   });
+  it('matches short and brand-prefixed folder names', () => {
+    const toyota = ['COROLLA', 'COROLLA CROSS', 'YARIS CROSS', 'RAV4'];
+    expect(matchFolder('yaris', toyota)).toEqual(['YARIS CROSS']);
+    expect(matchFolder('Corolla', toyota)).toEqual(['COROLLA']);
+    expect(matchFolder('mazda 3', ['Mazda 3', 'CX-5'])).toEqual(['Mazda 3']);
+    expect(matchFolder('Outlander', ['Outlander', 'Outlander Sport'])).toEqual(['Outlander']);
+    expect(matchFolder('co', toyota)).toEqual([]);
+  });
 });

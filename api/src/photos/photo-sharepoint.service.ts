@@ -52,7 +52,10 @@ export function matchFolder(folder: string, models: string[]): string[] {
   if (exact.length) return exact;
   const strip = (s: string) => s.replace(POWERTRAIN, '');
   const loose = models.filter((m) => strip(normName(m)) === strip(f));
-  return new Set(loose.map(normName)).size === 1 ? loose : [];
+  if (new Set(loose.map(normName)).size === 1) return loose;
+  // A short name for the only model that starts with it ("Yaris" for Yaris Cross).
+  const prefix = f.length >= 3 ? models.filter((m) => normName(m).startsWith(f)) : [];
+  return new Set(prefix.map(normName)).size === 1 ? prefix : [];
 }
 
 @Injectable()
@@ -178,8 +181,9 @@ export class PhotoSharepointService {
       for (const x of await n.children()) {
         if (x.dir) {
           if (OLD.test(x.name)) continue;
+          // A brand folder is named just the brand ("Mazda"); "Mazda 3" is a model folder.
           const bk = brandKey(x.name);
-          if (byBrand.has(bk)) { await walk(x, bk, depth + 1); continue; }
+          if (byBrand.has(bk) && x.name.replace(/İ/g, 'i').toLowerCase().replace(/[^a-z0-9]/g, '') === bk) { await walk(x, bk, depth + 1); continue; }
           const b = brand || brandIn(x.name) || brandOfModel(x.name);
           if (b && matchFolder(x.name, modelsOf(b)).length) { work.push({ brand: b, name: x.name, files: () => allImages(x) }); continue; }
           const before = work.length;
