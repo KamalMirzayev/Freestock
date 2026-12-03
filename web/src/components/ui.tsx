@@ -40,7 +40,7 @@ export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: s
               <button type="button" className="pnav next" aria-label="›" onClick={go(1)}>›</button>
               <div className="pdots" aria-hidden="true">{urls.map((u, k) => <span key={u} className={k === at ? 'on' : ''} />)}</div>
             </>}
-            {at === 0 && c.photoCredit && <small className="credit" title={`Foto: ${c.photoCredit}`}>Foto: {c.photoCredit}</small>}
+            {at === 0 && c.photoCredit && c.photoCredit !== 'Group Motors' && <small className="credit" title={`Foto: ${c.photoCredit}`}>Foto: {c.photoCredit}</small>}
           </>
         : <div className="nophoto"><Emblem /><span>{c.brand}</span></div>}
     </div>
