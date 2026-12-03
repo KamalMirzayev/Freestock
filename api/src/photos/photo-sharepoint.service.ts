@@ -204,7 +204,10 @@ export class PhotoSharepointService {
       if (unmatched.length) push({ folder: n.name, status: 'no_match', note: `${unmatched.length} şəklin adı modelə uyğun deyil: ${unmatched.slice(0, 5).join(', ')}${unmatched.length > 5 ? ', …' : ''}` });
     };
     const loose = new Map<string, Node[]>();
-    await walk(root, brandIn(root.name) ?? '', 0);
+    // The folder given may itself be one model's folder ("…/RAV4").
+    const rootBrand = brandIn(root.name) || brandOfModel(root.name);
+    if (rootBrand && matchFolder(root.name, modelsOf(rootBrand)).length) work.push({ brand: rootBrand, name: root.name, files: () => allImages(root) });
+    else await walk(root, brandIn(root.name) ?? '', 0);
     if (!work.length) push({ folder: root.name, status: 'no_match', note: 'heç bir marka/model qovluğu və ya model adlı şəkil tapılmadı' });
 
     for (const w of work) {
