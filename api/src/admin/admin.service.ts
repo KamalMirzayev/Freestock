@@ -69,7 +69,7 @@ export class AdminService {
       await tx.sale.create({ data: { carId: r.carId, dealerId: r.dealerId, reservationId: r.id, ageAtSale: r.ageAtReserve, dealerPrice: r.car.promo2Price, period: periodOf(new Date()) } });
     });
     const after = await this.freeStock.progressFor(r.dealerId);
-    const unlocked = ([80, 70, 60] as const).filter((t) => after.open[t] && !before.open[t]);
+    const unlocked = ([70, 50, 30] as const).filter((t) => after.open[t] && !before.open[t]);
     await this.audit.record(this.actor(admin, ip), 'sale.approved', { reservationId: id, dealer: r.dealer.name, vin: r.car.vin, unlocked });
     return { ok: true, unlocked };
   }
@@ -331,7 +331,7 @@ export class AdminService {
   async stockSummary() {
     const now = new Date();
     const cars = await this.db.car.findMany({ where: { status: { in: ['AVAILABLE', 'RESERVED'] }, arrivalDate: { lte: arrivalCutoff(MIN_FREE_STOCK_AGE, now) } }, select: { arrivalDate: true, price: true, status: true } });
-    const byTier: Record<number, number> = { 90: 0, 80: 0, 70: 0, 60: 0 };
+    const byTier: Record<number, number> = { 90: 0, 70: 0, 50: 0, 30: 0 };
     let value = 0;
     for (const c of cars) { const t = tierForAge(ageInDays(c.arrivalDate, now)); if (t) byTier[t.id]++; value += Number(c.price); }
     const [sold, lastImport] = await Promise.all([

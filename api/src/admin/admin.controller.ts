@@ -136,7 +136,7 @@ export class AdminController {
   stock(@CurrentSession() s: LoadedSession, @Query('status') status?: string, @Query('tier') tier?: string, @Query('q') q?: string) {
     return this.svc.stock(s.admin!, {
       status: status ? parse(z.enum(['AVAILABLE', 'RESERVED', 'SOLD', 'REMOVED']), status) : undefined,
-      tier: tier ? parse(z.coerce.number().refine((n) => [90, 80, 70, 60].includes(n)), tier) : undefined,
+      tier: tier ? parse(z.coerce.number().refine((n) => [90, 70, 50, 30].includes(n)), tier) : undefined,
       q: q ? parse(z.string().trim().max(50), q) : undefined,
     });
   }

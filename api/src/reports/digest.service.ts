@@ -65,7 +65,7 @@ export class DigestService {
     const all = cars.map(row);
     const free = all.filter((c) => c.age >= MIN_FREE_STOCK_AGE);
     const pick = (k: 'NEW' | 'OLDER' | 'ALERT') => all.filter((c) => ageingChange(c.age, days) === k).map((c) => ({ ...c, tier: tierForAge(c.age)?.id ?? null }));
-    const byTier = ([90, 80, 70, 60] as const).map((t) => {
+    const byTier = ([90, 70, 50, 30] as const).map((t) => {
       const list = free.filter((c) => tierForAge(c.age)?.id === t);
       return { tier: t, count: list.length, value: list.reduce((a, c) => a + c.price, 0) };
     });

@@ -89,7 +89,7 @@ export default function DealerHome({ voen }: { voen: string }) {
   const newCount = openList.filter((c) => c.isNew).length;
   const dropCount = openList.filter((c) => c.priceDroppedSinceVisit).length;
   const next = cat.tiers.find((t) => !t.open);
-  const countFor = (t: TierBlock) => (t.unlock ? (t.unlock.fromAge === 90 ? p.counts.from90 : t.unlock.fromAge === 80 ? p.counts.from80 : p.counts.from70) : 0);
+  const countFor = (t: TierBlock) => (t.unlock ? (t.unlock.fromAge === 90 ? p.counts.from90 : t.unlock.fromAge === 70 ? p.counts.from70 : p.counts.from50) : 0);
 
   function Top() {
     return (

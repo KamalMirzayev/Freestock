@@ -124,7 +124,7 @@ function DigestView({ d: g, onStock, onRes, onClose }: { d: Digest; onStock: () 
       <div className="kpis" style={{ margin: 0 }}>{g.byTier.map((tq) => <div key={tq.tier} className="kpi"><b>{tq.count}</b><span>{tierLabel(tq.tier)} · {money(tq.value)}</span></div>)}</div>
       {g.over.some((o) => o.count) && <div className="banner">{t('Uzun müddət satılmayan:')}{' '}{g.over.filter((o) => o.count).map((o) => t('{a}+ gün: {n} maşın', { a: o.age, n: o.count })).join(' · ')}</div>}
       {nothing && <p style={{ margin: 0 }}>{since[0].toUpperCase() + since.slice(1)}{' '}{t('bölmələr arasında dəyişiklik olmayıb.')}</p>}
-      <DigestList title={t('Yeni köhnələnlər: free stock-a düşdü')} hint="60 günü keçdi, dilerlərə 60–69 gün bölməsində göründü." cars={g.newlyFree} />
+      <DigestList title={t('Yeni köhnələnlər: free stock-a düşdü')} hint="30 günü keçdi, dilerlərə 30–49 gün bölməsində göründü." cars={g.newlyFree} />
       <DigestList title={t('Daha köhnə bölməyə keçdi')} hint="Məsələn 89 → 90 gün: indi daha çox dilerə açıqdır." cars={g.olderTier} />
       <DigestList title={t('Kritik yaş həddi')} hint="120, 150 və ya 180 günü keçdi. Qiymət və ya elan barədə qərar verin." cars={g.alerts} tone="red" />
       <DigestList title={t('Ən köhnə 10 açıq maşın')} hint="Hələ heç kim rezerv etməyib." cars={g.oldest} />
@@ -381,7 +381,7 @@ function Dealers({ me }: { me: AdminMe }) {
               <td data-l={t('Əlaqə')}>{x.contactName}<br /><span className="hint" style={{ whiteSpace: 'nowrap' }}>{x.phone}</span></td>
               <td data-l={t('Menecer')}>{x.accountManager.name}</td>
               <td className="n" data-l={t('Bu ay')}>{x.monthSales}{x.monthlyTarget ? ` / ${x.monthlyTarget}` : ''}{' '}{t('satış ·')}{' '}{x.activeReservations}{' '}{t('rezerv')}{x.monthlyTarget ? <><br /><span className="hint">{t('hədəf')}{' '}{x.monthlyTarget}</span></> : null}</td>
-              <td data-l={t('Bölmələr')}><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div className="mini">{([90, 80, 70, 60] as TierId[]).map((tq) => <i key={tq} className={x.progress.open[tq] ? 'on' : ''} />)}</div><span className="n" style={{ fontSize: 13 }}>{x.progress.highestOpen}+</span></div></td>
+              <td data-l={t('Bölmələr')}><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div className="mini">{([90, 70, 50, 30] as TierId[]).map((tq) => <i key={tq} className={x.progress.open[tq] ? 'on' : ''} />)}</div><span className="n" style={{ fontSize: 13 }}>{x.progress.highestOpen}+</span></div></td>
               <td data-l={t('Hesab')}>{!x.active ? <span className="tag res" title={x.blockedReason ?? ''}>{t('Bloklanıb')}</span> : x.locked ? <span className="tag res">{t('Müvəqqəti kilid')}</span> : x.pendingFirstLogin ? <span className="tag">{t('İlk giriş gözlənilir')}</span> : <span className="tag sold">{t('Aktiv')}</span>}{x.active && x.limits?.risky && <><br /><span className={`tag${x.limits.restricted ? ' res' : ''}`} title={`Son 30 gündə ${x.limits.failed} rezerv satışsız bitib, çevrilmə ${Math.round((x.limits.conversion ?? 0) * 100)}%`}>{x.limits.restricted ? `Limit: ${x.limits.max} rezerv, ${x.limits.hours} saat` : t('Riskli · istisna')}</span></>}{x.lastLoginAt && <div className="hint">{t('Son giriş')}{' '}{dt(x.lastLoginAt)}</div>}{!x.active && x.blockedReason && <div className="hint" style={{ maxWidth: 220 }}>{x.blockedReason}</div>}</td>
               <td data-l=""><div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                 {manage && <button className="btn sm ghost" onClick={() => setEdit(x)}>{t('Düzəliş')}</button>}
@@ -454,7 +454,7 @@ function Stock({ me }: { me: AdminMe }) {
     try { setResult(await api.upload('/admin/stock/import', f)); reload(); reloadSum(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const col = ['#F24141', '#1e1e1e', '#6b6b6b', '#a3a3a3'];
-  const tiers: TierId[] = [90, 80, 70, 60];
+  const tiers: TierId[] = [90, 70, 50, 30];
   const total = sum ? tiers.reduce((a, tq) => a + sum.byTier[tq], 0) || 1 : 1;
   return (
     <>
@@ -501,7 +501,7 @@ function Stock({ me }: { me: AdminMe }) {
             <tr key={c.id}>
               <td data-l={t('Maşın')}><b>{c.brand} {c.model}</b> · {c.year}{c.condition === 'DAMAGED' && <>{' '}<span className="tag dmg">{t('Zədəli')}</span></>}<br /><span className="hint">{[c.trim, c.color, placeLabel(c.location ?? '')].filter((x) => x && x !== '—').join(' · ')}</span></td>
               <td className="n mono" data-l={t('VIN')}>{c.vin}</td>
-              <td className="n" data-l={t('Stokda')}>{c.age}{' '}{t('gün')}<br /><span className="hint">{c.tier ? tierLabel(c.tier) : t('60 gündən az')}</span></td>
+              <td className="n" data-l={t('Stokda')}>{c.age}{' '}{t('gün')}<br /><span className="hint">{c.tier ? tierLabel(c.tier) : t('30 gündən az')}</span></td>
               <td className="n" data-l={t('Satış')}>{money(c.price)}</td>
               <td className="n" data-l={t('Promo 1')}>{money(c.promo1Price)}</td>
               <td className="n" data-l={t('Promo 2')}>{c.previousPromo2Price && <s className="hint">{money(c.previousPromo2Price)}</s>} {money(c.promo2Price)}</td>
@@ -1174,14 +1174,14 @@ function Audit() {
 
 // ---------------- Rules ----------------
 function Rules() {
-  const tq: { id: TierId; unlock: { count: number; fromAge: number } | null }[] = [{ id: 90, unlock: null }, { id: 80, unlock: { count: 1, fromAge: 90 } }, { id: 70, unlock: { count: 2, fromAge: 80 } }, { id: 60, unlock: { count: 3, fromAge: 70 } }];
+  const tq: { id: TierId; unlock: { count: number; fromAge: number } | null }[] = [{ id: 90, unlock: null }, { id: 70, unlock: { count: 1, fromAge: 90 } }, { id: 50, unlock: { count: 2, fromAge: 70 } }, { id: 30, unlock: { count: 3, fromAge: 50 } }];
   return (
     <>
       <div className="hd"><h2>{t('Free stock qaydaları')}</h2></div>
       <div className="rules">{tq.map((x) => <div key={x.id} className="rule"><h3>{tierLabel(x.id)}</h3><p>{unlockText(x.unlock)}{x.unlock ? t('. Əvvəlki bölmə açıq olmalıdır.') : ''}</p></div>)}</div>
       <div className="ask"><ul>
         <li>{t('Hesablama təqvim ayı üzrədir (məs. 1–31 dekabr) və növbəti ayın 1-də sıfırlanır. Ay ortasında qeydiyyatdan keçən diler üçün də dövr ayın sonunda bitir.')}</li>
-        <li>{t('90+ satışlar 80+ sayına, 80+ satışlar 70+ sayına daxildir. Satış account menecer təsdiqləyəndə sayılır, maşının bölməsi rezerv anındakı yaşa görə götürülür.')}</li>
+        <li>{t('90+ satışlar 70+ sayına, 70+ satışlar 50+ sayına daxildir. Satış account menecer təsdiqləyəndə sayılır, maşının bölməsi rezerv anındakı yaşa görə götürülür.')}</li>
         <li>{t('Rezerv {h} saat qüvvədədir, sonra maşın avtomatik açılır. Bir diler eyni anda maksimum 2 rezerv edə bilər. Bitməyə 6 saat qalanda dilerə SMS gedir. Diler bir dəfə uzatma istəyə bilər, admin təsdiqləyərsə rezerv 24 saat uzanır.', { h: 48 })}</li>
         <li>{t('Promo 2-ni maya dəyərindən (Promo 3) aşağı salan qiymət dəyişikliyi ikinci admin təsdiqləyənə qədər tətbiq olunmur.')}</li>
         <li>{t('Diler satış qiymətini, Promo 1 və Promo 2-ni görür, təklif verə bilmir. Promo 3 (maya + landed cost) yalnız icazəsi olan adminlərə görünür.')}</li>

@@ -1,7 +1,7 @@
 import { t } from './i18n';
 
-export type TierId = 90 | 80 | 70 | 60;
-export interface Progress { open: Record<TierId, boolean>; counts: { from90: number; from80: number; from70: number }; highestOpen: TierId }
+export type TierId = 90 | 70 | 50 | 30;
+export interface Progress { open: Record<TierId, boolean>; counts: { from90: number; from70: number; from50: number }; highestOpen: TierId }
 export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; location?: string; condition?: string; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoUrls?: string[]; photoCredit?: string | null; favorite: boolean; isNew: boolean; priceDroppedSinceVisit: boolean; queue?: { length: number; position: number | null } }
 export interface LockedCar { brand: string; model: string; trim: string; year: number; color: string; age: number; locked: true; photoUrl: string | null; photoUrls?: string[] }
 export interface TierBlock { id: TierId; minAge: number; maxAge: number | null; unlock: { count: number; fromAge: number } | null; open: boolean; cars: (OpenCar | LockedCar)[] }
@@ -29,7 +29,7 @@ export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'REPORTS_VIEW', label: 'Analitika və hesabatlar', hint: 'Satışlar, diler davranışı, Excel çıxarışı' },
   { id: 'AUDIT_VIEW', label: 'Audit jurnalına baxmaq', hint: 'Bütün giriş və əməliyyatlar' },
 ];
-export const TIER_LABEL: Record<TierId, string> = { 90: '90+ gün', 80: '80–89 gün', 70: '70–79 gün', 60: '60–69 gün' };
+export const TIER_LABEL: Record<TierId, string> = { 90: '90+ gün', 70: '70–89 gün', 50: '50–69 gün', 30: '30–49 gün' };
 export const unlockText = (u: { count: number; fromAge: number } | null) => (u ? t('Bu ay {a}+ gündən {n} maşın sat', { a: u.fromAge, n: u.count }) : t('Bütün dilerlər üçün həmişə açıqdır'));
 /** Tier label in the dealer's language (the admin panel always gets Azerbaijani). */
 export const tierLabel = (id: TierId) => t(TIER_LABEL[id]);

@@ -16,9 +16,9 @@ export const SEGMENTS = {
   MINE: 'Mənim dilerlərim (account menecer)',
   NO_SALES: 'Bu ay satışı olmayanlar',
   ONLY_90: 'Yalnız 90+ açıq olanlar',
-  OPEN_80: '80–89 açıq olanlar',
-  OPEN_70: '70–79 açıq olanlar',
-  OPEN_60: 'Bütün bölmələri açıq olanlar',
+  OPEN_70: '70–89 açıq olanlar',
+  OPEN_50: '50–69 açıq olanlar',
+  OPEN_30: 'Bütün bölmələri açıq olanlar',
   BEHIND_TARGET: 'Aylıq hədəfdən geri qalanlar',
   RISKY: 'Riskli dilerlər (tez-tez ləğv edən)',
 } as const;
@@ -34,10 +34,10 @@ export function inSegment(
     case 'ALL': return true;
     case 'MINE': return d.accountManagerId === adminId;
     case 'NO_SALES': return saleAges.length === 0;
-    case 'ONLY_90': return !p.open[80];
-    case 'OPEN_80': return p.open[80];
+    case 'ONLY_90': return !p.open[70];
     case 'OPEN_70': return p.open[70];
-    case 'OPEN_60': return p.open[60];
+    case 'OPEN_50': return p.open[50];
+    case 'OPEN_30': return p.open[30];
     case 'BEHIND_TARGET': return !!d.monthlyTarget && saleAges.length < d.monthlyTarget;
     case 'RISKY': return risky;
   }

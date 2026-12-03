@@ -86,7 +86,7 @@ export class FreeStockService {
         status: c.status === 'RESERVED' ? (res?.dealerId === dealer.id ? 'RESERVED_BY_ME' : 'RESERVED') : 'AVAILABLE',
         reservationExpiresAt: res?.dealerId === dealer.id ? res.expiresAt : undefined,
         favorite: favSet.has(c.id),
-        // Arrived in free stock (60 days) or was added after the dealer's previous sign-in.
+        // Arrived in free stock (30 days) or was added after the dealer's previous sign-in.
         isNew: !!since && Math.max(c.createdAt.getTime(), c.arrivalDate.getTime() + MIN_FREE_STOCK_AGE * 86_400_000) > since.getTime(),
         priceDroppedSinceVisit: !!since && !!c.previousPrice && !!c.priceChangedAt && c.priceChangedAt > since,
         queue: c.status === 'RESERVED' && res?.dealerId !== dealer.id ? { length: c.queue.length, position: c.queue.findIndex((q) => q.dealerId === dealer.id) + 1 || null } : undefined,

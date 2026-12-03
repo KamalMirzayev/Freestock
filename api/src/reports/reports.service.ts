@@ -121,7 +121,7 @@ export class ReportsService {
     const approved = reservations.filter((x) => x.status === 'APPROVED').length;
     const salesValue = saleRows.reduce((a, s) => a + s.dealerPrice, 0);
     const margin = cost ? sales.reduce((a, s) => a + Number(s.dealerPrice) - Number(s.car.promo3Price), 0) : null;
-    const byTier: Record<number, { stock: number; sold: number }> = { 90: { stock: 0, sold: 0 }, 80: { stock: 0, sold: 0 }, 70: { stock: 0, sold: 0 }, 60: { stock: 0, sold: 0 } };
+    const byTier: Record<number, { stock: number; sold: number }> = { 90: { stock: 0, sold: 0 }, 70: { stock: 0, sold: 0 }, 50: { stock: 0, sold: 0 }, 30: { stock: 0, sold: 0 } };
     for (const c of stock) { const t = tierForAge(ageInDays(c.arrivalDate, now)); if (t) byTier[t.id].stock++; }
     for (const s of sales) { const t = tierForAge(s.ageAtSale); if (t) byTier[t.id].sold++; }
     const models = new Map<string, { brand: string; model: string; sold: number; value: number }>();
@@ -151,7 +151,7 @@ export class ReportsService {
         riskyDealers: perDealer.filter((d) => d.risk).length,
         freeStock: stock.length, freeStockValue: stock.reduce((a, c) => a + Number(c.price), 0),
       },
-      byTier: ([90, 80, 70, 60] as const).map((t) => ({ tier: t, ...byTier[t] })),
+      byTier: ([90, 70, 50, 30] as const).map((t) => ({ tier: t, ...byTier[t] })),
       models: [...models.values()].sort((a, b) => b.sold - a.sold),
       trend, dealers: perDealer, failed: failedList,
       ranking: rankDealers(dealers, sales, new Map(dealerStats(dealers, reservations, saleRows).map((d) => [d.dealerId, d.cancelled + d.expired + d.rejected])), r.periods.length),

@@ -10,9 +10,9 @@ import { diffSnap, validateRows } from './stock/stock-import.service';
 import { computeProgress, nextUnlock } from './tiers/tiers';
 
 describe('next tier to unlock', () => {
-  it('starts with 80–89 needing one 90+ sale', () => expect(nextUnlock(computeProgress([]))).toMatchObject({ tier: 80, need: 1, have: 0, remaining: 1 }));
-  it('counts toward 70–79 after the first sale', () => expect(nextUnlock(computeProgress([95]))).toMatchObject({ tier: 70, fromAge: 80, have: 1, remaining: 1 }));
-  it('is null when everything is open', () => expect(nextUnlock(computeProgress([95, 85, 75]))).toBeNull());
+  it('starts with 70–89 needing one 90+ sale', () => expect(nextUnlock(computeProgress([]))).toMatchObject({ tier: 70, need: 1, have: 0, remaining: 1 }));
+  it('counts toward 50–69 after the first sale', () => expect(nextUnlock(computeProgress([95]))).toMatchObject({ tier: 50, fromAge: 70, have: 1, remaining: 1 }));
+  it('is null when everything is open', () => expect(nextUnlock(computeProgress([95, 75, 55]))).toBeNull());
 });
 
 describe('waitlist matching', () => {
@@ -33,12 +33,12 @@ describe('dealer segments', () => {
     expect(inSegment('NO_SALES', d, 'x', [], false)).toBe(true);
     expect(inSegment('ONLY_90', d, 'x', [], false)).toBe(true);
     expect(inSegment('BEHIND_TARGET', d, 'x', [], false)).toBe(true);
-    expect(inSegment('OPEN_80', d, 'x', [], false)).toBe(false);
+    expect(inSegment('OPEN_70', d, 'x', [], false)).toBe(false);
   });
   it('tiers follow the unlock rules', () => {
-    expect(inSegment('OPEN_80', d, 'x', [92], false)).toBe(true);
-    expect(inSegment('OPEN_70', d, 'x', [92, 85], false)).toBe(true);
-    expect(inSegment('BEHIND_TARGET', d, 'x', [92, 85, 75], false)).toBe(false);
+    expect(inSegment('OPEN_70', d, 'x', [92], false)).toBe(true);
+    expect(inSegment('OPEN_50', d, 'x', [92, 75], false)).toBe(true);
+    expect(inSegment('BEHIND_TARGET', d, 'x', [92, 75, 55], false)).toBe(false);
   });
   it('"mine" is by account manager', () => expect(inSegment('MINE', d, 'am1', [], false)).toBe(true));
 });
@@ -91,7 +91,7 @@ describe('integration keys', () => {
 
 describe('daily summary e-mail', () => {
   it('escapes data from the database', () => {
-    const car = { id: '1', vin: 'V1', brand: 'Toyota', model: '<script>x</script>', trim: '', year: 2025, age: 61, price: 1000, status: 'AVAILABLE', tier: 60 as const };
+    const car = { id: '1', vin: 'V1', brand: 'Toyota', model: '<script>x</script>', trim: '', year: 2025, age: 31, price: 1000, status: 'AVAILABLE', tier: 30 as const };
     const html = digestEmailHtml({ date: '2026-12-01', days: 1, newlyFree: [car], olderTier: [], alerts: [], oldest: [], over: [], byTier: [], pendingReservations: 0, expiringSoon: 0 }, 'https://diler.groupmotors.az');
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
