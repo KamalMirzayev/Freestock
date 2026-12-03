@@ -212,7 +212,7 @@ export default function DealerHome({ voen }: { voen: string }) {
               <span>{t('{n} maşın', { n: tb.cars.length })}{!tb.open && t(' · donmuş, açmaq üçün: {x}', { x: unlockText(tb.unlock).toLowerCase() })}</span>
             </div>
             {tb.cars.length ? (
-              <Paged items={groupCars(tb.cars)} size={48} resetKey={JSON.stringify(f)}>{(items) => <div className="grid">{items.map(({ c, count }, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} count={count} /> : <Card key={c.id} c={c} count={count} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
+              <Paged items={groupCars(tb.cars)} size={12} resetKey={JSON.stringify(f)}>{(items) => <div className="grid">{items.map(({ c, count }, i) => 'locked' in c ? <Frozen key={i} c={c} tier={tb} count={count} /> : <Card key={c.id} c={c} count={count} full={full} busy={busy === c.id} onReserve={() => setConfirm(c)} onFav={() => toggleFav(c)} cmp={cmp.includes(c.id)} onCmp={() => toggleCmp(c.id)} onQueue={() => joinQueue(c)} />)}</div>}</Paged>
             ) : <div className="empty">{Object.keys(f).length ? t('Bu bölmədə filtrə uyğun maşın yoxdur') : t('Bu bölmədə uyğun maşın yoxdur')}</div>}
           </section>
         ))}
