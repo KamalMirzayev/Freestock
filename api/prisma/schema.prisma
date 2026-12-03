@@ -354,8 +354,23 @@ model ModelPhoto {
   rejected  String[] @default([])
   updatedAt DateTime @updatedAt
   updatedBy String
+  /** Further photos of the model (interior, other angles) shown in the card's carousel after the main one. */
+  images    ModelPhotoImage[]
 
   @@unique([brandKey, modelKey, year])
+}
+
+/// Extra carousel photos of a model photo, in display order (idx 1, 2, …; the ModelPhoto itself is first).
+model ModelPhotoImage {
+  id        String     @id @default(uuid())
+  photoId   String
+  photo     ModelPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  idx       Int
+  data      Bytes
+  bytes     Int
+  createdAt DateTime   @default(now())
+
+  @@unique([photoId, idx])
 }
 
 /// Model-years an automatic search found nothing for; retried after a week.

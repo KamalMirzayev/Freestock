@@ -9,6 +9,14 @@ import { PhotoService } from './photo.service';
 export class PhotoController {
   constructor(private readonly photos: PhotoService) {}
 
+  /** Carousel photos; ids are never reused (a re-import creates new ones), so they cache like the main photo. */
+  @Get('i/:id')
+  @Header('Cache-Control', 'public, max-age=31536000, immutable')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async image(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    res.type('image/webp').send(await this.photos.image(id));
+  }
+
   @Get(':id')
   @Header('Cache-Control', 'public, max-age=31536000, immutable')
   @Header('X-Content-Type-Options', 'nosniff')

@@ -34,17 +34,18 @@ export class PhotoService {
    * (a newer year wins a tie), otherwise null.
    */
   async resolver() {
-    const list = await this.db.modelPhoto.findMany({ select: { id: true, brandKey: true, modelKey: true, year: true, updatedAt: true, credit: true } });
-    const byModel = new Map<string, { year: number; url: string; credit: string | null }[]>();
+    const list = await this.db.modelPhoto.findMany({ select: { id: true, brandKey: true, modelKey: true, year: true, updatedAt: true, credit: true, images: { select: { id: true }, orderBy: { idx: 'asc' } } } });
+    const byModel = new Map<string, { year: number; url: string; urls: string[]; credit: string | null }[]>();
     for (const p of list) {
       const k = `${p.brandKey}|${p.modelKey}`;
-      byModel.set(k, [...(byModel.get(k) ?? []), { year: p.year, url: `/api/photos/${p.id}?v=${p.updatedAt.getTime()}`, credit: p.credit }]);
+      const url = `/api/photos/${p.id}?v=${p.updatedAt.getTime()}`;
+      byModel.set(k, [...(byModel.get(k) ?? []), { year: p.year, url, urls: [url, ...p.images.map((i) => `/api/photos/i/${i.id}`)], credit: p.credit }]);
     }
     return (brand: string, model: string, year: number) => {
       const opts = byModel.get(photoKey(brand, model));
       if (!opts?.length) return null;
       const o = nearestYear(opts, year);
-      return { url: o.url, credit: o.credit };
+      return { url: o.url, urls: o.urls, credit: o.credit };
     };
   }
 
@@ -102,6 +103,12 @@ export class PhotoService {
     if (!p) throw new NotFoundException('Şəkil tapılmadı');
     await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'photo.removed', { brand: p.brand, model: p.model, year: p.year });
     return { ok: true };
+  }
+
+  async image(id: string) {
+    const p = await this.db.modelPhotoImage.findUnique({ where: { id }, select: { data: true } });
+    if (!p) throw new NotFoundException();
+    return Buffer.from(p.data);
   }
 
   async get(id: string) {

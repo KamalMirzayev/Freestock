@@ -73,13 +73,13 @@ export class FreeStockService {
       const bucket = tiers.find((t) => t.id === tier.id)!;
       if (!bucket.open) {
         // Locked tiers: no id, VIN or price leaves the server.
-        bucket.cars.push({ brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, age, locked: true, photoUrl: photoFor(c.brand, c.model, c.year)?.url ?? null });
+        bucket.cars.push({ brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, age, locked: true, photoUrl: photoFor(c.brand, c.model, c.year)?.url ?? null, photoUrls: photoFor(c.brand, c.model, c.year)?.urls ?? [] });
         continue;
       }
       const res = c.reservations[0];
       bucket.cars.push({
         id: c.id, brand: c.brand, model: c.model, trim: c.trim, year: c.year, color: c.color, mileageKm: c.mileageKm, location: c.location, condition: c.condition,
-        vinTail: c.vin.slice(-6), age, photoUrl: photoFor(c.brand, c.model, c.year)?.url ?? null, photoCredit: photoFor(c.brand, c.model, c.year)?.credit ?? null,
+        vinTail: c.vin.slice(-6), age, photoUrl: photoFor(c.brand, c.model, c.year)?.url ?? null, photoUrls: photoFor(c.brand, c.model, c.year)?.urls ?? [], photoCredit: photoFor(c.brand, c.model, c.year)?.credit ?? null,
         price: Number(c.price), promo1Price: Number(c.promo1Price), promo2Price: Number(c.promo2Price),
         previousPromo2Price: c.previousPrice ? Number(c.previousPrice) : null,
         status: c.status === 'RESERVED' ? (res?.dealerId === dealer.id ? 'RESERVED_BY_ME' : 'RESERVED') : 'AVAILABLE',
@@ -374,7 +374,7 @@ export class FreeStockService {
     await this.audit.record({ type: 'DEALER', id: dealer.id, label: dealer.name }, 'offer.created', { vin: car.vin });
     return {
       dealer: { name: dealer.name, contactName: dealer.contactName, phone: dealer.phone },
-      car: { brand: car.brand, model: car.model, trim: car.trim, year: car.year, color: car.color, mileageKm: car.mileageKm, vin: car.vin, price: Number(car.price), photoUrl: photo?.url ?? null, photoCredit: photo?.credit ?? null },
+      car: { brand: car.brand, model: car.model, trim: car.trim, year: car.year, color: car.color, mileageKm: car.mileageKm, vin: car.vin, price: Number(car.price), photoUrl: photo?.url ?? null, photoUrls: photo?.urls ?? [], photoCredit: photo?.credit ?? null },
     };
   }
 

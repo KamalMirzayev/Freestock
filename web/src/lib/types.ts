@@ -2,8 +2,8 @@ import { t } from './i18n';
 
 export type TierId = 90 | 80 | 70 | 60;
 export interface Progress { open: Record<TierId, boolean>; counts: { from90: number; from80: number; from70: number }; highestOpen: TierId }
-export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; location?: string; condition?: string; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoCredit?: string | null; favorite: boolean; isNew: boolean; priceDroppedSinceVisit: boolean; queue?: { length: number; position: number | null } }
-export interface LockedCar { brand: string; model: string; trim: string; year: number; color: string; age: number; locked: true; photoUrl: string | null }
+export interface OpenCar { id: string; brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; location?: string; condition?: string; vinTail: string; age: number; price: number; promo1Price: number; promo2Price: number; previousPromo2Price: number | null; status: 'AVAILABLE' | 'RESERVED' | 'RESERVED_BY_ME'; reservationExpiresAt?: string; photoUrl: string | null; photoUrls?: string[]; photoCredit?: string | null; favorite: boolean; isNew: boolean; priceDroppedSinceVisit: boolean; queue?: { length: number; position: number | null } }
+export interface LockedCar { brand: string; model: string; trim: string; year: number; color: string; age: number; locked: true; photoUrl: string | null; photoUrls?: string[] }
 export interface TierBlock { id: TierId; minAge: number; maxAge: number | null; unlock: { count: number; fromAge: number } | null; open: boolean; cars: (OpenCar | LockedCar)[] }
 export interface Catalog {
   dealer: { id: string; name: string }; period: string; progress: Progress; monthSales: number;

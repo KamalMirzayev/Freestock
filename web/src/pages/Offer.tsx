@@ -6,7 +6,7 @@ import { LangSwitch, t, useLang } from '../lib/i18n';
 
 interface OfferData {
   dealer: { name: string; contactName: string; phone: string };
-  car: { brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; vin: string; price: number; photoUrl: string | null; photoCredit: string | null };
+  car: { brand: string; model: string; trim: string; year: number; color: string; mileageKm: number; vin: string; price: number; photoUrl: string | null; photoUrls?: string[]; photoCredit: string | null };
 }
 
 /**

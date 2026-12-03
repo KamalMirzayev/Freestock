@@ -18,13 +18,29 @@ export const SnowIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2" /></svg>
 );
 
-/** Real model photo; a neutral branded placeholder until one is uploaded. */
-export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: string | null; photoCredit?: string | null } }) {
-  const [err, setErr] = useState(false);
+/** Real model photos as a carousel (arrows, dots, swipe); a neutral branded placeholder until one is uploaded. */
+export function CarPhoto({ c }: { c: { brand: string; model: string; photoUrl: string | null; photoUrls?: string[]; photoCredit?: string | null } }) {
+  const [bad, setBad] = useState<Set<string>>(new Set());
+  const [i, setI] = useState(0);
+  const touch = useRef<number | null>(null);
+  const urls = (c.photoUrls?.length ? c.photoUrls : c.photoUrl ? [c.photoUrl] : []).filter((u) => !bad.has(u));
+  const n = urls.length;
+  const at = n ? ((i % n) + n) % n : 0;
+  const go = (d: number) => (e?: { stopPropagation(): void; preventDefault(): void }) => { e?.stopPropagation(); e?.preventDefault(); setI(at + d); };
   return (
-    <div className={`pic${c.photoUrl && !err ? ' photo' : ''}`}>
-      {c.photoUrl && !err
-        ? <><img src={c.photoUrl} alt={`${c.brand} ${c.model}`} loading="lazy" decoding="async" onError={() => setErr(true)} />{c.photoCredit && <small className="credit" title={`Foto: ${c.photoCredit}`}>Foto: {c.photoCredit}</small>}</>
+    <div className={`pic${n ? ' photo' : ''}`}
+      onTouchStart={n > 1 ? (e) => { touch.current = e.touches[0].clientX; } : undefined}
+      onTouchEnd={n > 1 ? (e) => { const s = touch.current; touch.current = null; if (s == null) return; const dx = e.changedTouches[0].clientX - s; if (Math.abs(dx) > 40) setI(at + (dx < 0 ? 1 : -1)); } : undefined}>
+      {n
+        ? <>
+            <img key={urls[at]} src={urls[at]} alt={`${c.brand} ${c.model}${n > 1 ? ` (${at + 1}/${n})` : ''}`} loading="lazy" decoding="async" onError={() => setBad(new Set(bad).add(urls[at]))} />
+            {n > 1 && <>
+              <button type="button" className="pnav prev" aria-label="‹" onClick={go(-1)}>‹</button>
+              <button type="button" className="pnav next" aria-label="›" onClick={go(1)}>›</button>
+              <div className="pdots" aria-hidden="true">{urls.map((u, k) => <span key={u} className={k === at ? 'on' : ''} />)}</div>
+            </>}
+            {at === 0 && c.photoCredit && <small className="credit" title={`Foto: ${c.photoCredit}`}>Foto: {c.photoCredit}</small>}
+          </>
         : <div className="nophoto"><Emblem /><span>{c.brand}</span></div>}
     </div>
   );

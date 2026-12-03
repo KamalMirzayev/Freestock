@@ -5,6 +5,7 @@ import { BadRequestException, Injectable, Logger, ServiceUnavailableException } 
 import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import sharp from 'sharp';
 import { composeCardImage } from './photo-auto.service';
 import { photoKey } from './photo.service';
 
@@ -40,7 +41,14 @@ export function normName(s: string): string {
 }
 /** Folder names that mean a stock model by another name. */
 const FOLDER_ALIASES: Record<string, string> = { lc250: 'prado', landcruiser250: 'prado', landcruiserprado: 'prado', sealiondmi: 'sealion6dmi' };
-const OLD = /\b(köhnə|kohne|old|archive|arxiv)\b/i;
+/** Carousel photos kept per model besides the main card photo. */
+const GALLERY_MAX = 9;
+/** A carousel photo: upright, at most 1600×1000, WebP. */
+export async function galleryImage(src: Buffer): Promise<Uint8Array<ArrayBuffer>> {
+  const b = await sharp(src, { limitInputPixels: 120_000_000 }).rotate().resize({ width: 1600, height: 1000, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+  return new Uint8Array(b);
+}
+const OLD = /(?<!\p{L})(köhnə|kohne|old|archive|arxiv)(?!\p{L})/iu;
 
 /** Which stock models (normalised) a folder is for: an exact name, else the name without its powertrain if that is unique. */
 export function matchFolder(folder: string, models: string[]): string[] {
@@ -151,25 +159,43 @@ export class PhotoSharepointService {
     for (const g of groups) byBrand.set(brandKey(g.brand), [...(byBrand.get(brandKey(g.brand)) ?? []), g]);
     const brandIn = (name: string) => [...byBrand.keys()].find((b) => new RegExp(`\\b${b}\\b`, 'i').test(name.replace(/[_-]/g, ' ')));
 
-    // Units of work: a model folder (its photos are tried in order), or a single photo named after a model.
-    const work: { brand: string; name: string; files: () => Promise<Node[]> }[] = [];
-    const addLevel = async (items: Node[], brand: string) => {
-      for (const x of items) {
-        if (x.dir) work.push({ brand: brand || brandIn(x.name) || '', name: x.name, files: async () => (await x.children()).filter(isImg) });
-        else if (isImg(x)) work.push({ brand: brand || brandIn(x.name) || '', name: x.name.replace(/\.[a-z]+$/i, '').replace(/\s*\(\d+\)$|[\s_-]+\d+$/, ''), files: async () => [x] });
-      }
-    };
-    const level = await root.children();
-    const brandFolders = level.filter((x) => x.dir && byBrand.has(brandKey(x.name)));
-    if (brandFolders.length) {
-      for (const b of brandFolders) await addLevel(await b.children(), brandKey(b.name));
-      await addLevel(level.filter((x) => !x.dir), '');
-    } else {
-      await addLevel(level, brandIn(root.name) ?? '');
-    }
-
     const used = new Set<string>();
     const push = (r: SpResult) => { this.state.results.push(r); onResult?.(r); };
+
+    // Units of work: a model folder (all photos under it, in order), or a single photo named after a model.
+    // Brand and model folders are found at any depth, so wrapper folders ("4 Brend üzrə şəkillər",
+    // "Turbo.az çəkilişləri") around them do not matter. Old/archive folders are skipped.
+    const work: { brand: string; name: string; files: () => Promise<Node[]> }[] = [];
+    const allImages = async (n: Node, depth = 0): Promise<Node[]> => {
+      const out: Node[] = [];
+      for (const x of await n.children()) {
+        if (x.dir) { if (depth < 3 && !OLD.test(x.name)) out.push(...(await allImages(x, depth + 1))); }
+        else if (isImg(x)) out.push(x);
+      }
+      return out;
+    };
+    const modelsOf = (brand: string) => [...new Set((brand ? byBrand.get(brand) ?? [] : groups).map((c) => c.model))];
+    const walk = async (n: Node, brand: string, depth: number) => {
+      for (const x of await n.children()) {
+        if (x.dir) {
+          if (OLD.test(x.name)) continue;
+          const bk = brandKey(x.name);
+          if (byBrand.has(bk)) { await walk(x, bk, depth + 1); continue; }
+          const b = brand || brandIn(x.name) || '';
+          if (b && matchFolder(x.name, modelsOf(b)).length) { work.push({ brand: b, name: x.name, files: () => allImages(x) }); continue; }
+          const before = work.length;
+          if (depth < 5) await walk(x, brand, depth + 1);
+          if (brand && work.length === before) push({ folder: x.name, status: 'no_match', note: 'stokda bu adda model yoxdur' });
+        } else if (isImg(x)) {
+          const name = x.name.replace(/\.[a-z]+$/i, '').replace(/\s*\(\d+\)$|[\s_-]+\d+$/, '');
+          const b = brand || brandIn(name) || '';
+          if (b && matchFolder(name, modelsOf(b)).length) work.push({ brand: b, name, files: async () => [x] });
+        }
+      }
+    };
+    await walk(root, brandIn(root.name) ?? '', 0);
+    if (!work.length) push({ folder: root.name, status: 'no_match', note: 'heç bir marka/model qovluğu və ya model adlı şəkil tapılmadı' });
+
     for (const w of work) {
       const cars = w.brand ? byBrand.get(w.brand) ?? [] : groups;
       const models = matchFolder(w.name, [...new Set(cars.map((c) => c.model))]).filter((m) => !used.has(`${w.brand}|${normName(m)}`));
@@ -187,6 +213,13 @@ export class PhotoSharepointService {
           try { data = await composeCardImage(await f.read(), config.IMGPROC_URL, false); picked = f; break; } catch { /* next photo */ }
         }
         if (!data) { picked = files[0]; data = await composeCardImage(await files[0].read(), config.IMGPROC_URL, true); }
+        // The rest of the folder becomes the card's carousel, shown as photographed (no cut-out).
+        const gallery: Uint8Array<ArrayBuffer>[] = [];
+        for (const f of files) {
+          if (gallery.length >= GALLERY_MAX) break;
+          if (f === picked) continue;
+          try { gallery.push(await galleryImage(await f.read())); } catch { /* unreadable photo: skip */ }
+        }
         let stored = 0;
         for (const t of targets) {
           const [bk, mk] = photoKey(t.brand, t.model).split('|');
@@ -194,10 +227,14 @@ export class PhotoSharepointService {
           // A photo an admin uploaded by hand stays; an earlier Group Motors import is replaced.
           if (existing?.source === 'UPLOAD' && existing.credit !== 'Group Motors') continue;
           const fields = { data, bytes: data.length, source: 'UPLOAD', credit: 'Group Motors', sourceUrl: picked!.url ?? null, updatedBy: by };
-          await this.db.modelPhoto.upsert({ where: { brandKey_modelKey_year: { brandKey: bk, modelKey: mk, year: t.year } }, create: { brandKey: bk, modelKey: mk, year: t.year, brand: t.brand, model: t.model, ...fields }, update: fields });
+          const saved = await this.db.modelPhoto.upsert({ where: { brandKey_modelKey_year: { brandKey: bk, modelKey: mk, year: t.year } }, create: { brandKey: bk, modelKey: mk, year: t.year, brand: t.brand, model: t.model, ...fields }, update: fields });
+          await this.db.$transaction([
+            this.db.modelPhotoImage.deleteMany({ where: { photoId: saved.id } }),
+            this.db.modelPhotoImage.createMany({ data: gallery.map((g, i) => ({ photoId: saved.id, idx: i + 1, data: g, bytes: g.length })) }),
+          ]);
           stored++;
         }
-        push({ folder: w.name, model: label, years, photo: picked!.name, status: stored ? 'done' : 'kept', note: stored ? undefined : 'əl ilə yüklənmiş şəkil saxlanıldı' });
+        push({ folder: w.name, model: label, years, photo: `${picked!.name}${gallery.length ? ` +${gallery.length}` : ''}`, status: stored ? 'done' : 'kept', note: stored ? undefined : 'əl ilə yüklənmiş şəkil saxlanıldı' });
       } catch (e) {
         push({ folder: w.name, model: label, years, status: 'failed', note: (e as Error).message.slice(0, 160) });
       }
