@@ -176,6 +176,7 @@ export class PhotoSharepointService {
     };
     const modelsOf = (brand: string) => [...new Set((brand ? byBrand.get(brand) ?? [] : groups).map((c) => c.model))];
     const walk = async (n: Node, brand: string, depth: number) => {
+      const unmatched: string[] = [];
       for (const x of await n.children()) {
         if (x.dir) {
           if (OLD.test(x.name)) continue;
@@ -187,12 +188,20 @@ export class PhotoSharepointService {
           if (depth < 5) await walk(x, brand, depth + 1);
           if (brand && work.length === before) push({ folder: x.name, status: 'no_match', note: 'stokda bu adda model yoxdur' });
         } else if (isImg(x)) {
-          const name = x.name.replace(/\.[a-z]+$/i, '').replace(/\s*\(\d+\)$|[\s_-]+\d+$/, '');
+          // Loose photos named after a model ("RAV4 1.jpg", "Toyota RAV4 (2).jpg"): one carousel per model.
+          const name = x.name.replace(/\.[a-z]+$/i, '').replace(/(\s*\(\d+\)|[\s_-]+\d{1,3})+$/, '');
           const b = brand || brandIn(name) || '';
-          if (b && matchFolder(name, modelsOf(b)).length) work.push({ brand: b, name, files: async () => [x] });
+          const models = b ? matchFolder(name, modelsOf(b)) : [];
+          if (!models.length) { unmatched.push(x.name); continue; }
+          const key = `${b}|${models.map(normName).sort().join(',')}`;
+          const g = loose.get(key);
+          if (g) g.push(x);
+          else { const list = [x]; loose.set(key, list); work.push({ brand: b, name, files: async () => list }); }
         }
       }
+      if (unmatched.length) push({ folder: n.name, status: 'no_match', note: `${unmatched.length} şəklin adı modelə uyğun deyil: ${unmatched.slice(0, 5).join(', ')}${unmatched.length > 5 ? ', …' : ''}` });
     };
+    const loose = new Map<string, Node[]>();
     await walk(root, brandIn(root.name) ?? '', 0);
     if (!work.length) push({ folder: root.name, status: 'no_match', note: 'heç bir marka/model qovluğu və ya model adlı şəkil tapılmadı' });
 
