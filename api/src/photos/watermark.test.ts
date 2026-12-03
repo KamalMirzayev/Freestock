@@ -4,13 +4,14 @@ import { LruCache, watermark } from './watermark';
 
 describe('watermark', () => {
   it('burns the label into the photo and keeps its size', async () => {
-    const img = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#7a8a99' } }).webp().toBuffer();
+    const img = process.env.WM_IN ? await sharp(process.env.WM_IN).resize(1600, 1000, { fit: 'inside' }).webp().toBuffer() : await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#7a8a99' } }).webp().toBuffer();
     const out = await watermark(img, 'Group Motors MMC · VÖEN 3105038051 <&>');
+    if (process.env.WM_OUT) await sharp(out).png().toFile(process.env.WM_OUT);
+    if (process.env.WM_IN) return;
     const m = await sharp(out).metadata();
     expect([m.width, m.height, m.format]).toEqual([1600, 1000, 'webp']);
     const { channels } = await sharp(out).stats();
     expect(channels[0].max).toBeGreaterThan(200); // white text drawn over a grey photo
-    if (process.env.WM_OUT) await sharp(out).png().toFile(process.env.WM_OUT);
   });
 
   it('LRU drops the oldest entry', () => {
