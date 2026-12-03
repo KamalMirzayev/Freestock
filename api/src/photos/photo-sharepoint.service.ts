@@ -167,6 +167,11 @@ export class PhotoSharepointService {
       }
       return out;
     };
+    // A model folder without a brand around it ("Corolla", "CX-30"): the brand whose stock has that model, if only one does.
+    const brandOfModel = (name: string) => {
+      const hits = [...byBrand.entries()].filter(([, cs]) => matchFolder(name, [...new Set(cs.map((c) => c.model))]).length).map(([k]) => k);
+      return hits.length === 1 ? hits[0] : '';
+    };
     const modelsOf = (brand: string) => [...new Set((brand ? byBrand.get(brand) ?? [] : groups).map((c) => c.model))];
     const walk = async (n: Node, brand: string, depth: number) => {
       const unmatched: string[] = [];
@@ -175,7 +180,7 @@ export class PhotoSharepointService {
           if (OLD.test(x.name)) continue;
           const bk = brandKey(x.name);
           if (byBrand.has(bk)) { await walk(x, bk, depth + 1); continue; }
-          const b = brand || brandIn(x.name) || '';
+          const b = brand || brandIn(x.name) || brandOfModel(x.name);
           if (b && matchFolder(x.name, modelsOf(b)).length) { work.push({ brand: b, name: x.name, files: () => allImages(x) }); continue; }
           const before = work.length;
           if (depth < 5) await walk(x, brand, depth + 1);
@@ -183,7 +188,7 @@ export class PhotoSharepointService {
         } else if (isImg(x)) {
           // Loose photos named after a model ("RAV4 1.jpg", "Toyota RAV4 (2).jpg"): one carousel per model.
           const name = x.name.replace(/\.[a-z]+$/i, '').replace(/(\s*\(\d+\)|[\s_-]+\d{1,3})+$/, '');
-          const b = brand || brandIn(name) || '';
+          const b = brand || brandIn(name) || brandOfModel(name);
           const models = b ? matchFolder(name, modelsOf(b)) : [];
           if (!models.length) { unmatched.push(x.name); continue; }
           const key = `${b}|${models.map(normName).sort().join(',')}`;
