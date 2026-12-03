@@ -3,7 +3,7 @@ import { loadConfig } from './config';
 
 const prod = {
   NODE_ENV: 'production', DATABASE_URL: 'postgresql://x', APP_SECRET: 'x'.repeat(40), PUBLIC_URL: 'https://diler.groupmotors.az',
-  COOKIE_SECURE: 'true', SMS_PROVIDER: 'softline', SMS_URL: 'https://gw.soft-line.az/sendsms', SMS_USERNAME: 'u', SMS_API_KEY: 'k', SMS_SENDER: 's',
+  COOKIE_SECURE: 'true', SMS_PROVIDER: 'softline', SMS_URL: 'https://v1.soft-line.az/sendsms', SMS_USERNAME: 'u', SMS_API_KEY: 'k', SMS_SENDER: 's',
   ENTRA_TENANT_ID: 't', ENTRA_CLIENT_ID: 'c', ENTRA_CLIENT_SECRET: 's', ADMIN_BOOTSTRAP_CIDRS: '10.10.0.0/16',
 };
 

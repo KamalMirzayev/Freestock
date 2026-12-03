@@ -13,7 +13,7 @@ const schema = z.object({
   // ("Parametrlər"), and a value saved there wins over the environment.
   // SMS. Without SMS_PROVIDER, production uses Soft-line and development prints codes to the log.
   SMS_PROVIDER: z.enum(['console', 'softline']).optional(),
-  SMS_URL: z.string().url().default('https://gw.soft-line.az/sendsms'),
+  SMS_URL: z.string().url().default('https://v1.soft-line.az/sendsms'),
   SMS_USERNAME: z.string().optional(),
   SMS_API_KEY: z.string().optional(),
   SMS_SENDER: z.string().optional(),

@@ -2,7 +2,7 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { config } from '../common/config';
 import { SettingsService, SmsSettings } from '../settings/settings.service';
 
-/** Soft-line (gw.soft-line.az) result codes. */
+/** Soft-line (v1.soft-line.az) result codes. */
 const SOFTLINE_ERRORS: Record<string, string> = {
   '0': 'Missing parameter / XML parse error', '10': 'Configuration error', '20': 'Invalid msisdn / no valid message',
   '25': 'Blacklisted msisdn', '30': 'Unauthorized destination network', '40': 'Invalid username/password',
