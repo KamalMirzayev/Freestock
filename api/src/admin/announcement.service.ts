@@ -95,6 +95,28 @@ export class AnnouncementService {
     return { id: a.id, recipients: dealers.length, smsFailed };
   }
 
+  /** Edits the text (and optionally the cars). Recipients stay; no SMS is resent; dealers see it as unread again. */
+  async update(admin: AdminUser, id: string, input: { title: string; body: string; carIds?: string[] }, ip?: string) {
+    const a = await this.db.announcement.findUnique({ where: { id } });
+    if (!a) throw new NotFoundException('Elan tapılmadı');
+    if (input.carIds?.length && (await this.db.car.count({ where: { id: { in: input.carIds } } })) !== input.carIds.length) throw new BadRequestException('Seçilmiş maşınlardan biri tapılmadı');
+    await this.db.$transaction([
+      this.db.announcement.update({ where: { id }, data: { title: input.title, body: input.body } }),
+      ...(input.carIds ? [this.db.announcementCar.deleteMany({ where: { announcementId: id } }), this.db.announcementCar.createMany({ data: input.carIds.map((carId) => ({ announcementId: id, carId })) })] : []),
+      this.db.announcementRecipient.updateMany({ where: { announcementId: id }, data: { readAt: null } }),
+    ]);
+    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'announcement.edited', { id, titleFrom: a.title, title: input.title, cars: input.carIds?.length });
+    return { ok: true };
+  }
+
+  /** Removes the announcement for every dealer. */
+  async remove(admin: AdminUser, id: string, ip?: string) {
+    const a = await this.db.announcement.delete({ where: { id } }).catch(() => null);
+    if (!a) throw new NotFoundException('Elan tapılmadı');
+    await this.audit.record({ type: 'ADMIN', id: admin.id, label: admin.name, ip }, 'announcement.deleted', { id, title: a.title });
+    return { ok: true };
+  }
+
   async list() {
     const list = await this.db.announcement.findMany({
       orderBy: { createdAt: 'desc' }, take: 100,
@@ -102,7 +124,7 @@ export class AnnouncementService {
     });
     return list.map((a) => ({
       id: a.id, title: a.title, body: a.body, toAll: a.toAll, sms: a.sms, createdBy: a.createdBy, createdAt: a.createdAt,
-      cars: a.cars.map((c) => ({ brand: c.car.brand, model: c.car.model, trim: c.car.trim, vin: c.car.vin })),
+      cars: a.cars.map((c) => ({ id: c.carId, brand: c.car.brand, model: c.car.model, trim: c.car.trim, vin: c.car.vin })),
       recipients: a.recipients.length, read: a.recipients.filter((r) => r.readAt).length,
     }));
   }

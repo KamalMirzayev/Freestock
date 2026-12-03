@@ -741,12 +741,16 @@ function Photos({ me }: { me: AdminMe }) {
 }
 
 // ---------------- Announcements ----------------
-interface NewsRow { id: string; title: string; body: string; toAll: boolean; sms: boolean; createdBy: string; createdAt: string; cars: { brand: string; model: string; trim: string; vin: string }[]; recipients: number; read: number }
+interface NewsRow { id: string; title: string; body: string; toAll: boolean; sms: boolean; createdBy: string; createdAt: string; cars: { id: string; brand: string; model: string; trim: string; vin: string }[]; recipients: number; read: number }
 
 function News({ me }: { me: AdminMe }) {
   const [list, reload] = useData<NewsRow[]>('/admin/announcements');
   const [open, setOpen] = useState(false);
-  const [dealers] = useData<DealerRow[]>(open ? '/admin/dealers' : null);
+  const [editing, setEditing] = useState<NewsRow | null>(null);
+  const [del, setDel] = useState<NewsRow | null>(null);
+  const [carsTouched, setCarsTouched] = useState(false);
+  const close = () => { setOpen(false); setEditing(null); setCarsTouched(false); };
+  const [dealers] = useData<DealerRow[]>(open && !editing ? '/admin/dealers' : null);
   const [cars] = useData<CarRow[]>(open ? '/admin/stock?status=AVAILABLE' : null);
   const [segments] = useData<{ id: string; label: string; count: number }[]>(open ? '/admin/announcements/segments' : null);
   const [target, setTarget] = useState('ALL');
@@ -754,11 +758,16 @@ function News({ me }: { me: AdminMe }) {
   const send = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    if (editing) {
+      const patch = { title: f.get('title'), body: f.get('body'), ...(carsTouched ? { carIds: f.getAll('carIds').map(String) } : {}) };
+      if (await act(() => api.patch(`/admin/announcements/${editing.id}`, patch), t('Elan yeniləndi'))) { close(); reload(); }
+      return;
+    }
     const body = {
       title: f.get('title'), body: f.get('body'), sms: f.get('sms') === 'on',
       carIds: f.getAll('carIds').map(String), dealerIds: target === 'PICK' ? f.getAll('dealerIds').map(String) : target,
     };
-    if (await act(() => api.post('/admin/announcements', body), t('Elan göndərildi'))) { setOpen(false); reload(); }
+    if (await act(() => api.post('/admin/announcements', body), t('Elan göndərildi'))) { close(); reload(); }
   };
   return (
     <>
@@ -771,16 +780,29 @@ function News({ me }: { me: AdminMe }) {
             <p style={{ color: 'var(--ink)', margin: '8px 0', whiteSpace: 'pre-wrap' }}>{a.body}</p>
             {a.cars.length > 0 && <p>{a.cars.map((c) => `${c.brand} ${c.model} ${c.trim}`.trim()).join(', ')}</p>}
             <p>{t('Oxunub:')}{' '}{a.read} / {a.recipients}</p>
+            {can(me, 'ANNOUNCEMENTS_SEND') && a.createdBy !== 'Sistem' && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}>
+              <button className="btn sm ghost" onClick={() => { setEditing(a); setOpen(true); }}>{t('Düzəliş')}</button>
+              <button className="btn sm danger" onClick={() => setDel(a)}>{t('Sil')}</button>
+            </div>}
           </article>
         ))}</div>
       )}
-      <Modal open={open} onClose={() => setOpen(false)}>
+      <Modal open={!!del} onClose={() => setDel(null)}>
+        {del && <div>
+          <h2 style={{ fontSize: 22 }}>{t('Elan silinsin?')}</h2>
+          <p><b>{del.title}</b></p>
+          <p className="hint">{t('Elan bütün dilerlərin siyahısından çıxacaq. Göndərilmiş SMS-lər geri alınmır. Bu əməliyyat geri qaytarılmır.')}</p>
+          <div className="acts"><button className="btn ghost" onClick={() => setDel(null)}>{t('İmtina')}</button><button className="btn danger" onClick={async () => { if (await act(() => api.del(`/admin/announcements/${del.id}`), t('Elan silindi'))) { setDel(null); reload(); } }}>{t('Sil')}</button></div>
+        </div>}
+      </Modal>
+      <Modal open={open} onClose={close}>
         {open && <form onSubmit={send} style={{ maxHeight: '85vh', overflow: 'auto' }}>
-          <h2 style={{ fontSize: 22 }}>{t('Yeni elan')}</h2>
-          <label className="field">{t('Başlıq')}<input name="title" required minLength={3} maxLength={120} placeholder={t('Məs. Camry 2.5 Hybrid-ə əlavə endirim')} onInput={(e) => { e.currentTarget.dataset.typed = e.currentTarget.value ? '1' : ''; }} /></label>
-          <label className="field">{t('Mətn')}<textarea name="body" required minLength={3} maxLength={2000} /></label>
+          <h2 style={{ fontSize: 22 }}>{editing ? t('Elana düzəliş') : t('Yeni elan')}</h2>
+          <label className="field">{t('Başlıq')}<input name="title" required minLength={3} maxLength={120} defaultValue={editing?.title} data-typed={editing ? '1' : undefined} placeholder={t('Məs. Camry 2.5 Hybrid-ə əlavə endirim')} onInput={(e) => { e.currentTarget.dataset.typed = e.currentTarget.value ? '1' : ''; }} /></label>
+          <label className="field">{t('Mətn')}<textarea name="body" required minLength={3} maxLength={2000} defaultValue={editing?.body} /></label>
           <label className="field">{t('Maşınlar (istəyə görə, Ctrl ilə bir neçəsini seçin)')}
-            <select name="carIds" multiple size={6} onChange={(e) => {
+            <select name="carIds" multiple size={6} defaultValue={editing?.cars.map((c) => c.id)} onChange={(e) => {
+              setCarsTouched(true);
               // Picking cars fills the title with their names, until the admin types a title of their own.
               const title = e.currentTarget.form?.elements.namedItem('title') as HTMLInputElement | null;
               if (!title || title.dataset.typed) return;
@@ -788,6 +810,8 @@ function News({ me }: { me: AdminMe }) {
               title.value = names.join(', ').slice(0, 120);
             }}>{cars?.filter((c) => c.tier).map((c) => <option key={c.id} value={c.id}>{c.brand} {c.model} {c.trim} · {c.age}{' '}{t('gün · …')}{c.vin.slice(-6)}</option>)}</select>
           </label>
+          {editing && <p className="hint">{t('Alıcılar dəyişmir və SMS yenidən göndərilmir. Dilerlər elanı yenidən oxunmamış kimi görəcək.')}</p>}
+          {!editing && <>
           <label className="field">{t('Kimə')}
             <select value={target} onChange={(e) => setTarget(e.target.value)}>
               {segments?.map((g) => <option key={g.id} value={g.id} disabled={!g.count}>{t(g.label)} · {g.count}{' '}{t('diler')}</option>)}
@@ -797,7 +821,8 @@ function News({ me }: { me: AdminMe }) {
           {target !== 'PICK' && target !== 'ALL' && <p className="hint" style={{ marginTop: -6 }}>{t('Seqment göndərmə anında bu ayın satış və rezervlərinə görə hesablanır.')}</p>}
           {target === 'PICK' && <label className="field">{t('Dilerlər')}<select name="dealerIds" multiple size={6} required>{dealers?.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
           <label className="chk"><input type="checkbox" name="sms" /><span>{t('SMS bildirişi də göndər')}<small>{t('Hər dilerə qısa SMS gedir, SMS balansından istifadə olunur')}</small></span></label>
-          <div className="acts"><button type="button" className="btn ghost" onClick={() => setOpen(false)}>{t('Ləğv et')}</button><button className="btn">{t('Göndər')}</button></div>
+          </>}
+          <div className="acts"><button type="button" className="btn ghost" onClick={close}>{t('Ləğv et')}</button><button className="btn">{editing ? t('Yadda saxla') : t('Göndər')}</button></div>
         </form>}
       </Modal>
     </>
@@ -1127,7 +1152,7 @@ const ACTIONS: Record<string, string> = {
   'login.otp_sent': 'SMS kodu göndərildi', 'login.otp_resent': 'SMS kodu yenidən göndərildi', 'login.otp_failed': 'Yanlış SMS kodu', 'login.otp_blocked': 'SMS kodu 3 dəfə yanlış', 'login.temp_password_expired': 'Birdəfəlik parolun vaxtı bitib',
   'password.initial_set': 'İlk parol təyin edildi', 'password.changed': 'Parol dəyişdirildi',
   'reservation.created': 'Rezerv edildi', 'reservation.cancelled': 'Rezerv ləğv edildi', 'reservation.expired': 'Rezervin vaxtı bitdi', 'reservation.rejected': 'Rezerv rədd edildi', 'sale.approved': 'Satış təsdiqləndi',
-  'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.voen_changed': 'Diler VÖEN-i dəyişdi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
+  'dealer.created': 'Diler yaradıldı', 'dealer.updated': 'Diler məlumatı dəyişdi', 'dealer.voen_changed': 'Diler VÖEN-i dəyişdi', 'announcement.edited': 'Elana düzəliş edildi', 'announcement.deleted': 'Elan silindi', 'dealer.password_reset': 'Diler parolu sıfırlandı', 'dealer.blocked': 'Diler bloklandı', 'dealer.unblocked': 'Diler blokdan çıxarıldı',
   'admin.login.success': 'Admin girişi', 'admin.login.dev': 'Admin test girişi', 'admin.login.denied': 'Admin girişi rədd edildi', 'admin.created': 'İstifadəçi yaradıldı', 'admin.updated': 'İstifadəçi dəyişdi',
   'admin_network.added': 'IP siyahısına əlavə', 'admin_network.removed': 'IP siyahısından silindi', 'stock.import': 'Excel yükləmə', 'stock.price_changed': 'Qiymət dəyişdi', 'photo.uploaded': 'Model şəkli yükləndi', 'photo.removed': 'Model şəkli silindi', 'announcement.sent': 'Elan göndərildi', 'reports.export': 'Hesabat çıxarıldı',
   'reservation.extension_requested': 'Diler rezervin uzadılmasını istədi', 'reservation.extended': 'Rezerv 24 saat uzadıldı', 'queue.joined': 'Diler növbəyə yazıldı', 'queue.left': 'Diler növbədən çıxdı', 'queue.promoted': 'Maşın növbə ilə dilerə keçdi', 'reservation.escalated': 'Gecikən təsdiq rəhbərliyə bildirildi', 'session.replaced': 'Yeni girişlə köhnə sessiya bağlandı', 'offer.created': 'Müştəri təklifi hazırlandı',

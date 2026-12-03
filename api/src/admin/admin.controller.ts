@@ -282,6 +282,19 @@ export class AdminController {
     return this.announcements.create(s.admin!, dto, clientIp(req));
   }
 
+  @Patch('announcements/:id')
+  @RequirePermission('ANNOUNCEMENTS_SEND')
+  editAnnouncement(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    const dto = parse(z.object({ title: z.string().trim().min(3).max(120), body: z.string().trim().min(3).max(2000), carIds: z.array(z.string().uuid()).max(50).optional() }), body);
+    return this.announcements.update(s.admin!, id, dto, clientIp(req));
+  }
+
+  @Delete('announcements/:id')
+  @RequirePermission('ANNOUNCEMENTS_SEND')
+  deleteAnnouncement(@Param('id', ParseUUIDPipe) id: string, @CurrentSession() s: LoadedSession, @Req() req: Request) {
+    return this.announcements.remove(s.admin!, id, clientIp(req));
+  }
+
   @Get('audit')
   @RequirePermission('AUDIT_VIEW')
   audit(@Query('limit') limit = '200') { return this.svc.auditLog(parse(z.coerce.number().int().min(1).max(500), limit)); }
