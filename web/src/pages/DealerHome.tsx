@@ -306,10 +306,16 @@ function Card({ c, count = 1, credit, full, busy, onReserve, onFav, cmp, onCmp, 
             ? <button className={`btn sm${c.queue?.position ? '' : ' ghost'}`} onClick={onQueue} title={t('Rezerv bitəndə maşın növbə ilə avtomatik sizə keçir')}>{c.queue?.position ? t('Növbədə: {n}-ci · çıx', { n: c.queue.position }) : t('Növbəyə yazıl')}</button>
             : <button className="btn sm ghost" disabled>{t('Rezervdə')}</button>}
       </div>
+      {credit && (
+        <a className="credit" href={creditHref(credit, c)} target="_blank" rel="noopener noreferrer">
+          <span className="ci" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5" /><path d="M2.5 10h19M6.5 14.5h4" /></svg></span>
+          <span className="ct"><b>{t('Kredit müraciəti')}</b><small>{t('Arzoom ilə onlayn lizinq, müştəri üçün')}</small></span>
+          <span className="ca" aria-hidden="true">↗</span>
+        </a>
+      )}
       <div className="cardx">
         <label className="chkx"><input type="checkbox" checked={cmp} onChange={onCmp} /> {t('Müqayisə')}</label>
         <a className="linkb" href={`/offer/${c.id}`} target="_blank" rel="noopener">{t('Müştəri təklifi (PDF)')}</a>
-        {credit && <a className="linkb" href={creditHref(credit, c)} target="_blank" rel="noopener noreferrer">{t('Kredit müraciəti')}</a>}
       </div>
     </article>
   );
