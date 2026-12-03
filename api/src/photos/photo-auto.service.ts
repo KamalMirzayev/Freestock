@@ -297,7 +297,7 @@ export class PhotoAutoService implements OnApplicationBootstrap {
  */
 export async function composeCardImage(src: Buffer, imgprocUrl?: string, allowPlain = true): Promise<Uint8Array<ArrayBuffer>> {
   const W = 1600, H = 1000;
-  const base = await sharp(src, { limitInputPixels: 60_000_000 }).rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  const base = await sharp(src, { limitInputPixels: 120_000_000 }).rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   let cut: Buffer | null = null;
   if (imgprocUrl) {
     try {

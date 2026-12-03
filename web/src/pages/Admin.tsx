@@ -627,6 +627,20 @@ function ImportHistory({ me, onClose, onRolledBack }: { me: AdminMe; onClose: ()
 }
 
 // ---------------- Model photos ----------------
+/** Scales a photo down to at most 2400 px on the long side (JPEG). Small files are sent unchanged. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  if (file.size <= 3 * 1024 * 1024 || typeof createImageBitmap !== 'function') return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const out = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.92));
+    return out ?? file;
+  } catch { return file; }
+}
 interface PhotoRow { brand: string; model: string; year: number; fallback: boolean; source: 'UPLOAD' | 'AUTO' | null; credit: string | null; sourceUrl: string | null; cars: number; photoId: string | null; url: string | null; updatedAt: string | null; updatedBy: string | null }
 
 function Photos({ me }: { me: AdminMe }) {
@@ -635,11 +649,15 @@ function Photos({ me }: { me: AdminMe }) {
   const toast = useToast();
   const act = useAction();
   const edit = can(me, 'STOCK_IMPORT');
-  const upload = async (r: PhotoRow, file: File) => {
-    if (file.size > 8 * 1024 * 1024) return toast(t('Şəkil 8 MB-dan böyük olmamalıdır'));
-    const f = new FormData(); f.append('brand', r.brand); f.append('model', r.model); f.append('year', String(r.year)); f.append('file', file);
+  const upload = async (r: PhotoRow, original: File) => {
+    if (original.size > 60 * 1024 * 1024) return toast(t('Şəkil 60 MB-dan böyük olmamalıdır'));
     setBusy(`${r.brand}|${r.model}|${r.year}`);
-    try { await api.upload('/admin/photos', f); toast(t('{m}: şəkil yeniləndi', { m: `${r.brand} ${r.model} ${r.year}` })); reload(); } catch (e) { toast((e as Error).message); } finally { setBusy(null); }
+    try {
+      // Large camera originals (10-30 MB) are shrunk in the browser first, so the upload stays small.
+      const file = await shrinkPhoto(original);
+      if (file.size > 8 * 1024 * 1024) throw new Error(t('Şəkil 8 MB-dan böyük olmamalıdır'));
+      const f = new FormData(); f.append('brand', r.brand); f.append('model', r.model); f.append('year', String(r.year)); f.append('file', file);
+      await api.upload('/admin/photos', f); toast(t('{m}: şəkil yeniləndi', { m: `${r.brand} ${r.model} ${r.year}` })); reload(); } catch (e) { toast((e as Error).message); } finally { setBusy(null); }
   };
   const missing = list?.filter((r) => !r.photoId && r.cars > 0).length ?? 0;
   const auto = async (r: PhotoRow) => {
@@ -654,7 +672,7 @@ function Photos({ me }: { me: AdminMe }) {
   return (
     <>
       <div className="hd"><h2>{t('Model şəkilləri')}</h2>{edit && missing > 0 && <button className="btn" onClick={autoAll}>{t('Çatmayanları avtomatik tap')}</button>}</div>
-      <p className="hint" style={{ marginBottom: 16 }}>{t('Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP, 8 MB-a qədər; ən yaxşı nəticə üçün açıq fonda, yandan çəkilmiş, üfüqi (16:10) foto. Excel ilə gələn yeni model-illər üçün sistem açıq lisenziyalı foto (Wikimedia Commons) avtomatik tapır, fonunu silib vahid fona qoyur. Bəyənmədiyiniz şəkli "Başqa şəkil" ilə dəyişin və ya rəsmi fotonu yükləyin, yüklənmiş foto avtomatik dəyişdirilmir.')}{missing ? <> <b style={{ color: 'var(--acc)' }}>{missing}{' '}{t('model-ildə öz şəkli yoxdur.')}</b></> : null}</p>
+      <p className="hint" style={{ marginBottom: 16 }}>{t('Hər marka, model və istehsal ili üçün real foto yükləyin. Excel ilə yeni model və ya il gələndə burada avtomatik görünür. Dəqiq il üçün şəkil yoxdursa, həmin modelin ən yaxın ilinin şəkli müvəqqəti göstərilir. JPG, PNG və ya WebP; böyük orijinal fotolar (60 MB-a qədər) özü kiçildilir, şaquli foto avtomobil görünən hissədən 16:10 kəsilir. Excel ilə gələn yeni model-illər üçün sistem açıq lisenziyalı foto (Wikimedia Commons) avtomatik tapır, fonunu silib vahid fona qoyur. Bəyənmədiyiniz şəkli "Başqa şəkil" ilə dəyişin və ya rəsmi fotonu yükləyin, yüklənmiş foto avtomatik dəyişdirilmir.')}{missing ? <> <b style={{ color: 'var(--acc)' }}>{missing}{' '}{t('model-ildə öz şəkli yoxdur.')}</b></> : null}</p>
       {!list ? <Spinner /> : !list.length ? <div className="empty">{t('Stokda model yoxdur')}</div> : (
         <div className="grid">{list.map((r) => {
           const k = `${r.brand}|${r.model}|${r.year}`;
